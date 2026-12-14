@@ -1,0 +1,60 @@
+# 构建与测试 / Build and test
+
+播放器采用 Rust、Tauri 2、原生 libmpv 子窗口和本地 HTML/CSS/JavaScript。FFmpeg 在后台完成精确寻址截帧、音频切片及相邻字幕提取。设计记录见 [DESIGN.md](../DESIGN.md)。
+
+Windows 构建需要 Rust MSVC 工具链、Visual Studio C++ 构建工具、Windows SDK、PowerShell 7、支持 7z 的 tar、curl 和 PATH 中可用的 FFmpeg。前端资源已经随源代码提供，无需安装 Node 依赖。
+
+```powershell
+# 含本地英文语音识别组件
+pwsh -File .\scripts\build.ps1 -WithSpeech
+# 启动打包后的程序
+.\dist\Clipplayer\clipplayer.exe
+```
+
+构建脚本会下载并校验固定版本的 libmpv，指定 `-WithSpeech` 时还会下载并校验 Whisper CLI 与模型。已有缓存时复用。脚本不会移除上次构建留下的可选组件。若只需基础版，可移走便携目录中的 `speech` 子目录。
+
+```powershell
+cargo test
+cargo clippy --all-targets -- -D warnings
+# 包括真实 FFmpeg、系统 OCR 和本地转写测试
+$env:TEST_WHISPER_CLI = "$PWD\dist\Clipplayer\speech\whisper-cli.exe"
+$env:TEST_WHISPER_MODEL = "$PWD\dist\Clipplayer\speech\ggml-base.en-q5_1.bin"
+$env:TEST_LIBMPV = "$PWD\dist\Clipplayer\libmpv-2.dll"
+# 可选。设置后测试会联系 iroh 公共中继，仅使用合成测试数据
+$env:TEST_DUET_RELAY = "1"
+cargo test -- --include-ignored
+```
+
+当前交付针对 Windows x64。macOS 的 NSView 嵌入代码尚未在 Mac 上构建、运行或打包，预期依赖 libmpv、FFmpeg 和 Tesseract。硬件解码和 HDR 映射由 libmpv、显卡和驱动共同决定。
+
+## 第三方组件
+
+Windows 安装版和便携版目录中的 `notices` 存放外部组件的许可文本。播放器动态加载 [mpv](https://github.com/mpv-player/mpv) 的 [Windows LGPL 构建](https://github.com/zhongfly/mpv-winbuild)，另行启动 [FFmpeg](https://ffmpeg.org/) 和可选的 [whisper.cpp](https://github.com/ggml-org/whisper.cpp)。英文模型使用 [Whisper 的 GGML 量化文件](https://huggingface.co/ggerganov/whisper.cpp)。界面图标来自 [Lucide](https://lucide.dev/)。示例视频包含原创湖景插画、系统语音朗读和内封英文字幕。
+
+## 发布包 / Distribution packages
+
+在项目根目录用 PowerShell 7 运行以下命令。脚本会校验并解压固定版本的 FFmpeg 和 NSIS，无需全局安装这两项工具。两份发行包使用同一份干净的文件目录。输出位于 `dist/<版本号>/`，构建暂存目录位于 `.tools/stage-*/`。
+
+```powershell
+pwsh -NoProfile -File .\scripts\package.ps1
+```
+
+## English
+
+Clipplayer uses Rust, Tauri 2, a native libmpv child window and a bundled HTML/CSS/JavaScript interface. FFmpeg extracts frames, audio and nearby subtitle cues. The Windows x64 build requires Rust MSVC, Visual Studio C++ Build Tools, the Windows SDK, PowerShell 7, curl and a tar executable that supports 7z. No Node installation is needed. The macOS embedding code has not been built or tested on a Mac.
+
+- **Build both packages** with the command above from the repository root. The script checks SHA-256 hashes of downloaded dependencies and stages both editions from a clean directory. Find the per-user NSIS installer, portable ZIP and SHA256SUMS.txt under `dist/<version>/`. Temporary build folders remain under `.tools/stage-*/`.
+- **Build a development copy** with the first command block on this page. Put a standalone FFmpeg executable on PATH. Omit `-WithSpeech` for a smaller build in a fresh directory. The build reuses verified downloads and leaves existing optional files in place.
+- **Test** with the second command block. The extended suite uses FFmpeg, English Windows OCR, libmpv and local speech recognition. Set `TEST_DUET_RELAY=1` only to include a public relay test with synthetic data. It does not simulate watching between two distant PCs.
+
+## 组件来源 / Component sources
+
+Both distributions include license notices in `notices/`. The player loads libmpv dynamically and invokes FFmpeg and whisper.cpp as separate programs. The sample uses original lake artwork, synthesized speech and embedded English subtitles.
+
+| Component | Source and build |
+| --- | --- |
+| libmpv | [mpv 55de5f1627](https://github.com/mpv-player/mpv/tree/55de5f1627c4a1b308fb08d420a34d09798a34ec) · [Windows LGPL build](https://github.com/zhongfly/mpv-winbuild/releases/tag/2026-12-13-55de5f1627) |
+| FFmpeg | [7.1 source](https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz) · [Gyan 7.1 Essentials](https://github.com/GyanD/codexffmpeg/releases/tag/7.1) · `ffmpeg -buildconf` |
+| Speech | [whisper.cpp v1.9.2](https://github.com/ggml-org/whisper.cpp/tree/v1.9.2) · [Base.en Q5_1 model](https://huggingface.co/ggerganov/whisper.cpp) |
+| Icons | [Lucide](https://lucide.dev/) |
+| Installer | [NSIS 3.13](https://github.com/tauri-apps/binary-releases/releases/tag/nsis-3.13) |

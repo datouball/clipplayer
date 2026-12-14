@@ -1,0 +1,230 @@
+#duet {
+  font-size: 13px;
+  background: #b3a1ff0d;
+  border-color: #b3a1ff2b;
+  color: #cdc2ff;
+  padding: 6px 12px;
+}
+#duet:hover {
+  background: #b3a1ff24;
+}
+#duet.online {
+  color: #87dfc2;
+  background: #6ce6be0e;
+  border-color: #67eabd39;
+}
+#duet b,
+#chatTab b {
+  font-size: 11px;
+  background: var(--lav);
+  color: #241f34;
+  border-radius: 16px;
+  min-width: 18px;
+}
+#watchPanel,
+#roomLive,
+#conversation {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+#roomSetup,
+#invitation {
+  padding: 20px 20px 0;
+  gap: 13px;
+}
+#roomSetup small,
+#invitation small,
+#shareHint {
+  line-height: 1.75;
+}
+.intro {
+  text-align: center;
+  padding: 7px 0;
+}
+.intro h2 {
+  font-size: 18px;
+  margin: 12px 0 7px;
+}
+.intro p {
+  color: #aeafbd;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.duetMark {
+  border-radius: 17px;
+  background: linear-gradient(130deg, #45396d, #2a253c);
+  border: 1px solid #655488;
+  display: inline-grid;
+  place-items: center;
+  width: 53px;
+  height: 53px;
+  color: #d0c3ff;
+}
+.duetMark svg {
+  width: 27px;
+  height: 27px;
+}
+.network {
+  border-radius: 10px;
+  padding: 3px;
+  background: var(--well);
+  gap: 3px;
+}
+.network button {
+  flex: 1;
+  font-size: 13px;
+}
+.network button.current {
+  background: #333042;
+  color: #d2c9ff;
+}
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.divider:before,
+.divider:after {
+  content: '';
+  height: 1px;
+  background: #343440;
+  flex: 1;
+}
+#watchPanel textarea {
+  resize: none;
+  flex: none;
+  font-size: 13px;
+}
+#ticket {
+  font:
+    13px/1.5 Consolas,
+    monospace;
+  word-break: break-all;
+  user-select: all;
+  color: #d5ccff;
+}
+.roomPrivacy {
+  padding: 0 0 15px;
+}
+.roomBar {
+  padding: 14px 17px;
+  border-bottom: 1px solid var(--line);
+}
+.roomBar h3 {
+  font-size: 13px;
+}
+.roomBar button {
+  font-size: 12px;
+  min-height: 30px;
+}
+#netStatus {
+  color: #9adfc7;
+}
+#chatLog {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 15px 5px;
+  user-select: text;
+}
+.bubble {
+  margin-bottom: 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+}
+.bubble.system {
+  font-size: 12px;
+  line-height: 1.8;
+  color: #9c9baa;
+  text-align: center;
+  padding: 4px 7px;
+}
+.bubble.mine {
+  align-items: end;
+}
+.bubble button {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #aaaabb;
+  min-height: 20px;
+  padding: 0 2px;
+  margin-bottom: 4px;
+}
+.bubble button:hover {
+  color: var(--lav);
+}
+.bubble p {
+  padding: 9px 12px;
+  border-radius: 4px 14px 14px 14px;
+  background: #2a2b34;
+  max-width: 92%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.bubble.mine p {
+  background: #4c4270;
+  border-radius: 14px 4px 14px 14px;
+}
+.bubble.clip p {
+  color: #b2e9d9;
+  background: #243431;
+  font-size: 13px;
+}
+#composer {
+  margin: 5px 15px 0;
+  padding: 9px 10px;
+  background: var(--well);
+  border: 1px solid #363540;
+  border-radius: 12px;
+}
+#composer:focus-within {
+  border-color: #8c7ac6;
+}
+#composer textarea {
+  padding: 0 2px;
+  border: none;
+  outline: none;
+  font-size: 14px;
+}
+#composer small {
+  font-size: 11px;
+}
+#composer button {
+  min-height: 29px;
+  padding: 5px 11px;
+}
+#composer svg {
+  width: 16px;
+  height: 16px;
+}
+#shareEditor {
+  gap: 7px;
+}
+#shareEditor h3 {
+  color: var(--lav);
+}
+#shareOne {
+  font-size: 13px;
+}
+@media (max-height: 850px) {
+  .intro {
+    padding: 0;
+  }
+  .intro .duetMark {
+    display: none;
+  }
+  #roomSetup,
+  #invitation {
+    padding-top: 4px;
+    gap: 10px;
+  }
+  .intro h2 {
+    font-size: 16px;
+  }
+}
+

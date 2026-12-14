@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clipplayer</title>
+    <link href="style.css" rel="stylesheet" />
+    <link href="room.css" rel="stylesheet" />
+    <link href="player.css" rel="stylesheet" />
+    <link href="settings.css" rel="stylesheet" />
+  </head>
+  <body>
+    <header>
+      <div class="row identity">
+        <div class="brand"><i data-i="play"></i>Clipplayer</div>
+        <button class="quiet" data-act="open">
+          <i data-i="folder-open"></i><span id="filename">打开视频</span>
+        </button>
+      </div>
+      <nav>
+        <button data-go="player" class="current">
+          <i data-i="monitor-play"></i>播放器
+        </button>
+        <button data-go="book"><i data-i="book-open"></i>笔记本</button>
+        <button data-go="studio"><i data-i="layers"></i>卡片工作室</button>
+      </nav>
+      <div class="row right">
+        <button id="scheme" title="切换播放器配色">浅色</button
+        ><button id="duet" class="secondary">
+          <i data-i="users-round"></i><span>一起看</span><b hidden></b>
+        </button>
+        <button data-act="folder" title="打开笔记目录">
+          <i data-i="folder"></i></button
+        ><button data-go="settings" title="设置与快捷键">
+          <i data-i="settings"></i>
+        </button>
+      </div>
+    </header>
+    <main id="player">
+      <section class="theater">
+        <div id="stage">
+          <div id="welcome">
+            <div class="hero">
+              <h1>从一句台词开始</h1>
+              <p>拖入本地视频，边看边收藏喜欢的台词</p>
+              <div class="row">
+                <button class="primary" data-act="open">
+                  <i data-i="folder-open"></i>打开视频</button
+                ><button class="glass" id="sample">
+                  <i data-i="circle-play"></i>播放示例
+                </button>
+              </div>
+            </div>
+          </div>
+          <div id="loading" hidden>正在打开视频…</div>
+        </div>
+        <div class="deck">
+          <div id="timeline">
+            <input
+              type="range"
+              aria-label="视频进度"
+              id="seek"
+              min="0"
+              max="1000"
+              step=".001"
+              value="0"
+            />
+          </div>
+          <div class="toolbar">
+            <div class="row playback">
+              <button data-act="back"><i data-i="step-back"></i></button>
+              <button data-act="prevVideo" disabled>
+                <i data-i="skip-back"></i>
+              </button>
+              <button id="toggle" data-act="toggle">
+                <i data-i="play"></i>
+              </button>
+              <button data-act="nextVideo" disabled>
+                <i data-i="skip-forward"></i>
+              </button>
+              <button data-act="forward"><i data-i="step-forward"></i></button>
+            </div>
+            <div class="row now">
+              <span id="clock">00:00:00</span><span class="slash">/</span
+              ><span id="duration">00:00:00</span>
+            </div>
+            <span class="grow"></span>
+            <button data-act="speed" id="rate" title="切换倍速">1×</button>
+            <button data-act="repeat"><i data-i="repeat-1"></i></button>
+            <button data-act="tracks" title="音轨与字幕">
+              <i data-i="captions"></i>
+            </button>
+            <button data-act="mark">
+              <i data-i="bookmark-plus"></i><span>打点</span>
+            </button>
+            <div class="row volume">
+              <button data-act="mute" aria-label="静音">
+                <i data-i="volume-2"></i>
+              </button>
+              <input
+                type="range"
+                id="vol"
+                min="0"
+                max="100"
+                value="100"
+                aria-label="音量"
+              />
+            </div>
+            <button id="queueButton" title="播放列表">
+              <i data-i="list-video"></i>
+            </button>
+            <button data-act="panel" aria-controls="rail">
+              <i data-i="panel-right-close"></i>
+            </button>
+            <button data-act="full"><i data-i="maximize"></i></button>
+          </div>
+        </div>
+      </section>
+      <aside id="rail">
+        <div class="railhead row">
+          <button data-pane="cues">字幕轨</button>
+          <button data-pane="queue">播放列表</button>
+          <button data-pane="notes" id="notesTab">
+            笔记<span id="count">0</span>
+          </button>
+          <button data-pane="chat" id="chatTab">聊天<b hidden></b></button>
+          <span class="grow"></span>
+          <button data-act="panel" aria-label="收起右栏">
+            <i data-i="x"></i>
+          </button>
+        </div>
+        <section id="cuePanel" class="sidepage" hidden>
+          <div id="sentences" class="scroll"></div>
+          <div class="row sidefoot">
+            <button data-act="tracks" title="音轨与字幕">
+              <i data-i="captions"></i>选轨
+            </button>
+            <button data-act="subtitle"><i data-i="plus"></i>加载字幕</button>
+            <span class="grow"></span
+            ><button id="follow" title="自动定位当前句">跟随</button>
+          </div>
+        </section>
+        <section id="queuePanel" class="sidepage" hidden>
+          <label class="row queueOption"
+            ><input
+              type="checkbox"
+              id="autoFolder"
+              checked
+            />单独打开视频时加入同文件夹视频</label
+          >
+          <div id="videos" class="scroll"></div>
+          <div class="row sidefoot">
+            <button id="append"><i data-i="plus"></i>添加视频</button>
+            <button id="clearQueue">清空</button>
+            <span class="grow"></span>
+            <label class="row"
+              ><input type="checkbox" id="advance" checked />连播</label
+            >
+          </div>
+        </section>
+        <div id="railbody"></div>
+        <section id="watchPanel" hidden>
+          <div id="roomSetup" class="stack scroll">
+            <div class="intro">
+              <div class="duetMark"><i data-i="users-round"></i></div>
+              <h2>双人共看</h2>
+              <p>双方各自打开同一份视频，<br />同步播放、打点和聊天。</p>
+            </div>
+            <div class="row network">
+              <button id="lan" class="current">局域网</button
+              ><button id="wan">异地连接</button>
+            </div>
+            <small id="networkHelp"></small>
+            <button id="createRoom" class="primary">
+              <i data-i="plus"></i>创建共看
+            </button>
+            <div class="divider">或使用邀请口令</div>
+            <textarea
+              id="roomCode"
+              spellcheck="false"
+              rows="2"
+              maxlength="4096"
+              placeholder="粘贴对方的邀请口令"
+            ></textarea>
+            <button id="joinRoom" class="secondary">加入共看</button>
+            <small class="roomPrivacy"
+              >连接后自动共享新打点、译文、词语、标签和共看笔记。历史笔记需手动分享，个人笔记始终留在本机。</small
+            >
+          </div>
+          <div id="roomLive" hidden>
+            <div class="row roomBar">
+              <div class="grow">
+                <h3 id="roomStatus"></h3>
+                <small id="netStatus"></small>
+              </div>
+              <button id="leaveRoom" class="secondary">退出</button>
+            </div>
+            <div id="invitation" class="stack scroll" hidden>
+              <div class="intro">
+                <div class="duetMark"><i data-i="users-round"></i></div>
+                <h2>邀请一位朋友</h2>
+                <p>请对方打开同一个视频，<br />在「一起看」里粘贴口令。</p>
+              </div>
+              <textarea
+                id="ticket"
+                readonly
+                rows="4"
+                spellcheck="false"
+              ></textarea>
+              <button id="copyRoom" class="primary">
+                <i data-i="copy"></i>复制邀请口令
+              </button>
+              <small
+                >口令包含连接地址，仅发给受邀者。15
+                分钟内有效，退出后失效。</small
+              >
+            </div>
+            <div id="conversation" hidden>
+              <div id="chatLog" role="log"></div>
+              <form id="composer">
+                <textarea
+                  maxlength="1000"
+                  rows="2"
+                  id="message"
+                  placeholder="聊聊这句台词…"
+                  aria-label="聊天消息"
+                ></textarea>
+                <div class="row">
+                  <small class="grow">Enter 发送 · Shift 换行</small
+                  ><button type="submit" class="primary" title="发送">
+                    <i data-i="send"></i>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </main>
+    <main id="book" hidden></main>
+    <main id="studio" hidden></main>
+    <main id="settings" hidden></main>
+    <button id="stopRecording">正在采集 · 点击停止</button>
+    <div id="toast" hidden role="status"></div>
+    <script src="icons.js"></script>
+    <script src="card.js"></script>
+    <script src="app.js"></script>
+    <script src="rail.js"></script>
+    <script src="menu.js"></script>
+    <script src="room.js"></script>
+    <script src="settings-pages.js"></script>
+    <script src="settings.js"></script>
+    <script src="notes.js"></script>
+  </body>
+</html>

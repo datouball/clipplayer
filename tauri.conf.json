@@ -1,0 +1,26 @@
+{
+  "productName": "Clipplayer",
+  "version": "0.4.0",
+  "identifier": "studio.clipplayer.desktop",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Clipplayer",
+        "width": 1240,
+        "height": 810,
+        "minWidth": 940,
+        "minHeight": 640,
+        "center": true,
+        "backgroundColor": "#101216",
+        "visible": false,
+        "theme": "Dark"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'"
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico", "icons/icon.png"] }
+}
