@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod flashcards;
 mod media;
 mod menu;
 mod player;
@@ -164,9 +165,12 @@ fn configure(state: Shared, mut config: Config) -> Result<()> {
     Ok(())
 }
 #[tauri::command]
-fn folder(state: Shared) -> Result<()> {
+fn folder(state: Shared, flashcards: Option<bool>) -> Result<()> {
     let db = state.vault()?;
-    let root = lock(&db)?.root.clone();
+    let mut root = lock(&db)?.root.clone();
+    if flashcards == Some(true) {
+        root = flashcards::directory(&root)?;
+    }
     #[cfg(windows)]
     let app = "explorer.exe";
     #[cfg(target_os = "macos")]
@@ -422,6 +426,22 @@ async fn export(state: Shared<'_>, id: String, png: String, copy: bool) -> Resul
 }
 fn setup(app: &mut tauri::App) -> Result<()> {
     let win = app.get_webview_window("main").unwrap();
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        use windows_sys::Win32::Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+        };
+        // Let DWM handle maximized and snapped windows. Older systems ignore this hint.
+        let corners = DWMWCP_ROUND;
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd.0,
+                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                std::ptr::from_ref(&corners).cast(),
+                std::mem::size_of_val(&corners) as u32,
+            );
+        }
+    }
     let config_dir = app.path().app_config_dir().map_err(err)?;
     fs::create_dir_all(&config_dir).map_err(err)?;
     let location = config_dir.join("vault.txt");
@@ -500,6 +520,8 @@ fn main() {
             asset,
             process,
             export,
+            flashcards::export_deck,
+            flashcards::export_image,
             room::room_start,
             room::room_leave,
             room::room_copy,

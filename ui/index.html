@@ -5,34 +5,57 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Clipplayer</title>
     <link href="style.css" rel="stylesheet" />
+    <link href="flashcards.css" rel="stylesheet" />
     <link href="room.css" rel="stylesheet" />
     <link href="player.css" rel="stylesheet" />
     <link href="settings.css" rel="stylesheet" />
   </head>
   <body>
+    <nav id="sidebar" aria-label="主导航">
+      <button
+        id="navToggle"
+        aria-expanded="false"
+        aria-controls="modes"
+        title="展开导航"
+      >
+        <i data-i="menu"></i><span>Clipplayer</span>
+      </button>
+      <div id="modes">
+        <button
+          data-go="player"
+          class="current"
+          aria-current="page"
+          title="播放器"
+        >
+          <i data-i="monitor-play"></i><span>播放器</span>
+        </button>
+        <button data-go="book" title="笔记本">
+          <i data-i="book-open"></i><span>笔记本</span>
+        </button>
+        <button data-go="flashcards" title="闪卡">
+          <i data-i="library"></i><span>闪卡</span>
+        </button>
+        <button data-go="studio" title="卡片工作室">
+          <i data-i="layers"></i><span>卡片工作室</span>
+        </button>
+        <button data-go="settings" title="设置与快捷键">
+          <i data-i="settings"></i><span>设置</span>
+        </button>
+      </div>
+    </nav>
     <header>
       <div class="row identity">
-        <div class="brand"><i data-i="play"></i>Clipplayer</div>
         <button class="quiet" data-act="open">
           <i data-i="folder-open"></i><span id="filename">打开视频</span>
         </button>
       </div>
-      <nav>
-        <button data-go="player" class="current">
-          <i data-i="monitor-play"></i>播放器
-        </button>
-        <button data-go="book"><i data-i="book-open"></i>笔记本</button>
-        <button data-go="studio"><i data-i="layers"></i>卡片工作室</button>
-      </nav>
       <div class="row right">
-        <button id="scheme" title="切换播放器配色">浅色</button
-        ><button id="duet" class="secondary">
+        <button id="scheme" title="切换界面配色"></button>
+        <button id="duet" class="secondary">
           <i data-i="users-round"></i><span>一起看</span><b hidden></b>
         </button>
         <button data-act="folder" title="打开笔记目录">
-          <i data-i="folder"></i></button
-        ><button data-go="settings" title="设置与快捷键">
-          <i data-i="settings"></i>
+          <i data-i="folder"></i>
         </button>
       </div>
     </header>
@@ -238,6 +261,7 @@
       </aside>
     </main>
     <main id="book" hidden></main>
+    <main id="flashcards" hidden></main>
     <main id="studio" hidden></main>
     <main id="settings" hidden></main>
     <button id="stopRecording">正在采集 · 点击停止</button>
@@ -250,6 +274,7 @@
     <script src="room.js"></script>
     <script src="settings-pages.js"></script>
     <script src="settings.js"></script>
+    <script src="flashcards.js"></script>
     <script src="notes.js"></script>
   </body>
 </html>

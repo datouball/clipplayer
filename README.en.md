@@ -4,14 +4,20 @@
 
 Clipplayer is a Windows video player for learning English from local files. Press **B** when you hear a line worth keeping. The player saves the subtitle text, timestamp, a still frame and a short audio clip. Click the timestamp to replay the scene, or turn the line and your translation into a picture card.
 
-## Download 0.4.0
+**Vocabulary flashcards in 0.5.0.** Select a word or phrase in a saved line, then click **选词制卡**. Review the original dialogue and export Anki packages with optional stills, TSV, PNG or JPG from **闪卡**. [Flashcard guide](./docs/guide.en.md#vocabulary-flashcards)
+
+Use the top-left menu button to expand the navigation or show only icons. Switch between the player, notebook, flashcards and card studio. Settings stays at the bottom left. The window uses native corners on Windows 11 and blue accents in both themes.
+
+![Clipplayer showing the coastal welcome screen and expanded navigation](./docs/images/player.png)
+
+## Download 0.5.0
 
 | Windows x64 | How to start |
 | --- | --- |
-| [Installer · EXE](https://github.com/datouball/clipplayer/releases/download/v0.4.0/Clipplayer-0.4.0-Windows-x64-Setup.exe) | Run the wizard and open Clipplayer from Start. Uninstall through Windows Settings → Installed apps. |
-| [Portable · ZIP](https://github.com/datouball/clipplayer/releases/download/v0.4.0/Clipplayer-0.4.0-Windows-x64-Portable.zip) | Extract the entire archive into a new folder. Run `Clipplayer\clipplayer.exe` and keep the folder together. |
+| [Installer · EXE](https://github.com/datouball/clipplayer/releases/download/v0.5.0/Clipplayer-0.5.0-Windows-x64-Setup.exe) | Run the wizard and open Clipplayer from Start. Uninstall through Windows Settings → Installed apps. |
+| [Portable · ZIP](https://github.com/datouball/clipplayer/releases/download/v0.5.0/Clipplayer-0.5.0-Windows-x64-Portable.zip) | Extract the entire archive into a new folder. Run `Clipplayer\clipplayer.exe` and keep the folder together. |
 
-[All release assets](https://github.com/datouball/clipplayer/releases/tag/v0.4.0) · [SHA-256 checksums](https://github.com/datouball/clipplayer/releases/download/v0.4.0/SHA256SUMS.txt)
+[All release assets](https://github.com/datouball/clipplayer/releases/tag/v0.5.0) · [SHA-256 checksums](https://github.com/datouball/clipplayer/releases/download/v0.5.0/SHA256SUMS.txt)
 
 Both packages include libmpv, FFmpeg, an English Whisper model, bilingual guides and a sample video. The installer offers English and Simplified Chinese. **The player interface is in Simplified Chinese.** The English guide includes the Chinese button labels. Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). There is no macOS build for this release.
 

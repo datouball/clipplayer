@@ -29,7 +29,7 @@ cargo test -- --include-ignored
 
 ## 第三方组件
 
-Windows 安装版和便携版目录中的 `notices` 存放外部组件的许可文本。播放器动态加载 [mpv](https://github.com/mpv-player/mpv) 的 [Windows LGPL 构建](https://github.com/zhongfly/mpv-winbuild)，另行启动 [FFmpeg](https://ffmpeg.org/) 和可选的 [whisper.cpp](https://github.com/ggml-org/whisper.cpp)。英文模型使用 [Whisper 的 GGML 量化文件](https://huggingface.co/ggerganov/whisper.cpp)。界面图标来自 [Lucide](https://lucide.dev/)。示例视频包含原创湖景插画、系统语音朗读和内封英文字幕。
+Windows 安装版和便携版目录中的 `notices` 存放外部组件的许可文本。播放器动态加载 [mpv](https://github.com/mpv-player/mpv) 的 [Windows LGPL 构建](https://github.com/zhongfly/mpv-winbuild)，另行启动 [FFmpeg](https://ffmpeg.org/) 和可选的 [whisper.cpp](https://github.com/ggml-org/whisper.cpp)。英文模型使用 [Whisper 的 GGML 量化文件](https://huggingface.co/ggerganov/whisper.cpp)。界面图标来自 [Lucide](https://lucide.dev/)。示例视频包含AI 生成的蓝色海岸插画、系统语音朗读和内封英文字幕。
 
 ## 发布包 / Distribution packages
 
@@ -49,7 +49,7 @@ Clipplayer uses Rust, Tauri 2, a native libmpv child window and a bundled HTML/C
 
 ## 组件来源 / Component sources
 
-Both distributions include license notices in `notices/`. The player loads libmpv dynamically and invokes FFmpeg and whisper.cpp as separate programs. The sample uses original lake artwork, synthesized speech and embedded English subtitles.
+Both distributions include license notices in `notices/`. The player loads libmpv dynamically and invokes FFmpeg and whisper.cpp as separate programs. The sample uses AI-generated coastal artwork, synthesized speech and embedded English subtitles.
 
 | Component | Source and build |
 | --- | --- |

@@ -32,6 +32,10 @@ fn peer_payload_excludes_private_fields() {
     n.meta.media_path = SAMPLE.into();
     n.meta.subtitle_file = "secret-sub.srt".into();
     n.personal = "private".into();
+    n.meta.flashcards = serde_json::from_value(serde_json::json!([{
+        "term":"private word","meaning":"private definition","before":"","after":"","translation":""
+    }]))
+    .unwrap();
     n.meta.shared_comment = "shared".into();
     live.publish(&n, false).unwrap();
     assert!(rx.try_recv().is_err());
@@ -46,6 +50,7 @@ fn peer_payload_excludes_private_fields() {
         "frame_image",
         "audio_clip",
         "card_options",
+        "flashcards",
     ] {
         assert!(!raw.contains(s))
     }

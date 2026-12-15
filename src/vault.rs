@@ -83,6 +83,8 @@ pub struct Meta {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle_ms: Option<u64>,
     pub card_options: Value,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub flashcards: Vec<crate::flashcards::Card>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -466,6 +468,7 @@ impl Vault {
         n.meta.favorite = changes.meta.favorite;
         n.meta.verified = changes.meta.verified;
         n.meta.card_options = changes.meta.card_options;
+        n.meta.flashcards = changes.meta.flashcards;
         self.save(n)
     }
 }

@@ -1,6 +1,8 @@
-# Clipplayer 0.4.0 user guide
+# Clipplayer 0.5.0 user guide
 
 [Home](../README.en.md) · [中文使用手册](./guide.md) · [Installation and troubleshooting](./release.md)
+
+Use the top-left menu button to show or hide labels in the left navigation. Clipplayer remembers this choice and hides the navigation in fullscreen.
 
 ## From a line to a card
 
@@ -10,9 +12,21 @@
 4. Click **制作卡片** (Make card). Choose a Polaroid, widescreen or magazine layout and a 1:1, 4:5, 3:4 or 16:9 aspect ratio. Select up to three vocabulary entries. Changing the quote here also updates the note.
 5. **导出 PNG** writes an image under `assets`, replacing the previous export for that note. **复制图片** copies the image to the clipboard. The folder icon in the header opens the notebook.
 
+## Vocabulary flashcards
+
+Open a saved note, select *just in time* in *We made it just in time.* and click **选词制卡**. You can also select the text inside the dialog. Enter an optional definition or use the suggested one from a matching vocabulary line. Click **保存闪卡**. Repeat for another phrase in the same line. Click a saved term under the quote to edit or delete it.
+
+Open **闪卡**, filter by video or search, then select a format and export the checked cards in the current results. All cards start checked. The folder button opens `flashcards` under your notebook.
+
+- Import the **.apkg** file into Anki. The Clipplayer deck shows the term on the front. The back contains the definition, original dialogue with the term highlighted, translation, source and timestamp. Uncheck **附带剧照** to omit stills. The same term in different notes creates separate cards.
+- **TSV** has two tab-separated UTF-8 fields, front and back, without a header. Allow duplicate terms in the importer to keep separate examples.
+- **PNG** and **JPG** produce one 1800 × 2250 image per card, including the still when available.
+
+Cards stay in the original local Markdown note and are excluded from shared viewing. Corrections carry over when the selected term can still be uniquely identified. Otherwise the saved example and translation are preserved. Export again after editing.
+
 ## Playback and playlists
 
-**Tab** shows or hides the sidebar with subtitles, playlist (**播放列表**), notes and chat (**聊天**). Hiding it during playback can also hide the header. The playlist button at the bottom brings the list back.
+**Tab** shows or hides the right sidebar with subtitles, playlist (**播放列表**), notes and chat (**聊天**). Hiding it during playback can also hide the header. The playlist button at the bottom brings the list back.
 
 Opening one video normally replaces the queue with videos in that folder, ordered by the numbers in their names. Subfolders are skipped. Disable this in the playlist or player settings to append only the selected video. Opening several videos appends them in selection order and starts the first. **添加视频** (Add videos) appends without interrupting playback.
 
@@ -42,7 +56,7 @@ Line navigation and looping require subtitle timing. Change keys under **播放�
 
 ## Settings
 
-Open the gear, press **Ctrl+,** or right-click → **设置与快捷键**. Search or expand the groups on the left. Switching sections preserves pending changes. **应用** (Apply) saves without leaving. **确定** (OK) saves and returns to playback. **取消** (Cancel) discards changes since the last apply. **恢复本页默认值** resets only the current page and requires Apply. Actions such as recording, opening files and changing notebooks take effect immediately.
+Click the gear at the bottom left, press **Ctrl+,** or right-click → **设置与快捷键**. Search or expand the groups on the left. Switching sections preserves pending changes. **应用** (Apply) saves without leaving. **确定** (OK) saves and returns to playback. **取消** (Cancel) discards changes since the last apply. **恢复本页默认值** resets only the current page and requires Apply. Actions such as recording, opening files and changing notebooks take effect immediately.
 
 - **播放器** (Player) controls restoration, autoplay, sidebar width and font size, theme, always-on-top, welcome screen, mouse and keyboard. File formats affect selection and folder scans without changing Windows associations.
 - **回放** (Playback) includes skip and volume steps, aspect ratio, rotation, hardware decoding, HDR, fullscreen, shaders, synchronization and capture. Reopen the video where indicated. Actual hardware support depends on libmpv, the GPU and its driver.

@@ -1,23 +1,8 @@
-#duet {
-  font-size: 13px;
-  background: #b3a1ff0d;
-  border-color: #b3a1ff2b;
-  color: #cdc2ff;
-  padding: 6px 12px;
-}
-#duet:hover {
-  background: #b3a1ff24;
-}
-#duet.online {
-  color: #87dfc2;
-  background: #6ce6be0e;
-  border-color: #67eabd39;
-}
 #duet b,
 #chatTab b {
   font-size: 11px;
-  background: var(--lav);
-  color: #241f34;
+  background: var(--accent);
+  color: var(--on-accent);
   border-radius: 16px;
   min-width: 18px;
 }
@@ -48,19 +33,19 @@
   margin: 12px 0 7px;
 }
 .intro p {
-  color: #aeafbd;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.8;
 }
 .duetMark {
   border-radius: 17px;
-  background: linear-gradient(130deg, #45396d, #2a253c);
-  border: 1px solid #655488;
+  background: var(--selected);
+  border: 1px solid var(--line);
   display: inline-grid;
   place-items: center;
   width: 53px;
   height: 53px;
-  color: #d0c3ff;
+  color: var(--accent);
 }
 .duetMark svg {
   width: 27px;
@@ -76,10 +61,6 @@
   flex: 1;
   font-size: 13px;
 }
-.network button.current {
-  background: #333042;
-  color: #d2c9ff;
-}
 .divider {
   display: flex;
   align-items: center;
@@ -91,7 +72,7 @@
 .divider:after {
   content: '';
   height: 1px;
-  background: #343440;
+  background: var(--line);
   flex: 1;
 }
 #watchPanel textarea {
@@ -105,7 +86,7 @@
     monospace;
   word-break: break-all;
   user-select: all;
-  color: #d5ccff;
+  color: var(--text);
 }
 .roomPrivacy {
   padding: 0 0 15px;
@@ -122,7 +103,7 @@
   min-height: 30px;
 }
 #netStatus {
-  color: #9adfc7;
+  color: var(--accent);
 }
 #chatLog {
   overflow-y: auto;
@@ -140,7 +121,7 @@
 .bubble.system {
   font-size: 12px;
   line-height: 1.8;
-  color: #9c9baa;
+  color: var(--muted);
   text-align: center;
   padding: 4px 7px;
 }
@@ -150,40 +131,40 @@
 .bubble button {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: #aaaabb;
+  color: var(--muted);
   min-height: 20px;
   padding: 0 2px;
   margin-bottom: 4px;
 }
 .bubble button:hover {
-  color: var(--lav);
+  color: var(--accent);
 }
 .bubble p {
   padding: 9px 12px;
   border-radius: 4px 14px 14px 14px;
-  background: #2a2b34;
+  background: var(--line);
   max-width: 92%;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .bubble.mine p {
-  background: #4c4270;
+  background: var(--selected);
   border-radius: 14px 4px 14px 14px;
 }
 .bubble.clip p {
-  color: #b2e9d9;
-  background: #243431;
+  color: var(--accent);
+  background: var(--well);
   font-size: 13px;
 }
 #composer {
   margin: 5px 15px 0;
   padding: 9px 10px;
   background: var(--well);
-  border: 1px solid #363540;
+  border: 1px solid var(--line);
   border-radius: 12px;
 }
 #composer:focus-within {
-  border-color: #8c7ac6;
+  border-color: var(--accent);
 }
 #composer textarea {
   padding: 0 2px;
@@ -206,7 +187,7 @@
   gap: 7px;
 }
 #shareEditor h3 {
-  color: var(--lav);
+  color: var(--accent);
 }
 #shareOne {
   font-size: 13px;
@@ -227,4 +208,3 @@
     font-size: 16px;
   }
 }
-

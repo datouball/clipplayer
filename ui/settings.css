@@ -18,7 +18,10 @@ body:has(#settings:not([hidden])) #scheme {
   visibility: hidden;
 }
 #settings {
-  margin: 0;
+  margin: 0 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
   gap: 0;
   background: var(--panel);
   color: var(--text);
@@ -48,8 +51,8 @@ body:has(#settings:not([hidden])) #scheme {
   background: var(--hover);
 }
 #settings button.primary {
-  background: var(--lav);
-  color: var(--panel);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 #settings button.primary:hover {
   filter: brightness(1.08);
@@ -65,7 +68,7 @@ body:has(#settings:not([hidden])) #scheme {
   min-height: 36px;
 }
 #settings select {
-  background-color: var(--panel);
+  background-color: var(--on-accent);
   text-overflow: ellipsis;
 }
 #settings small,
@@ -101,7 +104,7 @@ body:has(#settings:not([hidden])) #scheme {
   margin: 0 16px 16px;
 }
 .prefSearch:focus-within {
-  border-color: var(--lav);
+  border-color: var(--accent);
 }
 .prefSearch svg {
   width: 16px;
@@ -158,11 +161,11 @@ body:has(#settings:not([hidden])) #scheme {
 #prefList .branch button[aria-current='true'],
 #settings .prefTabs [aria-pressed='true'] {
   background: var(--selected);
-  color: var(--lav);
+  color: var(--accent);
   font-weight: 600;
 }
 #prefList .branch button[aria-current='true'] {
-  box-shadow: inset 3px 0 var(--lav);
+  box-shadow: inset 3px 0 var(--accent);
 }
 .branch + .branch {
   margin-top: 4px;
@@ -284,11 +287,11 @@ body:has(#settings:not([hidden])) #scheme {
   background: white;
 }
 .prefRow > input[type='checkbox']:checked {
-  background: var(--lav);
+  background: var(--accent);
 }
 .prefRow > input[type='checkbox']:checked::after {
   left: 20px;
-  background: var(--panel);
+  background: var(--on-accent);
 }
 .prefNumber,
 .prefSlider,
@@ -316,14 +319,14 @@ body:has(#settings:not([hidden])) #scheme {
   min-width: 50px;
   background: linear-gradient(
     to right,
-    var(--lav) var(--fill),
+    var(--accent) var(--fill),
     var(--track) var(--fill)
   );
 }
 #settings input[type='range']::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
-  background: var(--lav);
+  background: var(--accent);
 }
 .prefRow output {
   text-align: right;
@@ -380,7 +383,7 @@ body:has(#settings:not([hidden])) #scheme {
   border-radius: 10px;
   height: clamp(128px, 19vh, 205px);
   background:
-    linear-gradient(#11152640, #080a1677),
+    linear-gradient(#071f3540, #06162677),
     url(dusk.jpg) center 56% / cover;
   color: white;
   overflow: hidden;
@@ -441,8 +444,8 @@ body:has(#settings:not([hidden])) #scheme {
   border-radius: 50%;
 }
 .alignGrid [aria-checked='true']:after {
-  border: 3px solid var(--lav);
-  background: var(--lav);
+  border: 3px solid var(--accent);
+  background: var(--accent);
   box-shadow: inset 0 0 0 2px var(--panel);
 }
 @media (max-width: 1050px) {
@@ -527,6 +530,17 @@ body:has(#settings:not([hidden])) #scheme {
 }
 #settings .prefColor input[type='range']:focus-visible,
 #settings .prefSlider input:focus-visible {
-  outline: 1px solid var(--lav);
+  outline: 1px solid var(--accent);
   outline-offset: 6px;
+}
+@media (max-width: 1050px) {
+  .navExpanded #settings {
+    --inset: 16px;
+  }
+  .navExpanded #settings .prefTabs button {
+    padding-inline: 7px;
+  }
+  .navExpanded #keymap {
+    grid-template-columns: 1fr;
+  }
 }

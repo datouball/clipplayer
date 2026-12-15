@@ -100,6 +100,15 @@ window.addEventListener('error', (e) => toast(e.message, 5000))
 function bind(sel, fn) {
   $(sel).onclick = fn
 }
+function setNavigation(expanded) {
+  document.body.classList.toggle('navExpanded', expanded)
+  const toggle = $('#navToggle')
+  toggle.setAttribute('aria-expanded', String(expanded))
+  toggle.title = expanded ? '收起导航' : '展开导航'
+  toggle.setAttribute('aria-label', toggle.title)
+  localStorage.setItem('navigation', expanded ? 'expanded' : 'icons')
+  position()
+}
 function titles() {
   keyNames.skipBack = '快退 ' + cfg.config.prefs.skip + ' 秒'
   keyNames.skipAhead = '快进 ' + cfg.config.prefs.skip + ' 秒'
@@ -562,11 +571,15 @@ async function go(page, id) {
     m.hidden = m.id !== page
     if (m.hidden && m.id !== 'player') m.replaceChildren()
   })
-  $$('header [data-go]').forEach((b) =>
-    b.classList.toggle('current', b.dataset.go === page),
-  )
+  for (const b of $$('#modes [data-go]')) {
+    const active = b.dataset.go === page
+    b.classList.toggle('current', active)
+    if (active) b.setAttribute('aria-current', 'page')
+    else b.removeAttribute('aria-current')
+  }
   position()
   if (page === 'book') await loadBook(id || current?.id)
+  else if (page === 'flashcards') await loadFlashcards(id || current?.id)
   else if (page === 'studio') await studio(id || current?.id)
   else if (page === 'settings') await settings()
   else {
@@ -578,6 +591,10 @@ async function go(page, id) {
 async function init() {
   $$('i[data-i]').forEach((i) => (i.outerHTML = icon(i.dataset.i)))
   cfg = await invoke('info')
+  setNavigation(localStorage.getItem('navigation') === 'expanded')
+  bind('#navToggle', () =>
+    setNavigation(!document.body.classList.contains('navExpanded')),
+  )
   titles()
   $$('[data-act]').forEach((b) => (b.onclick = () => action(b.dataset.act)))
   $$('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)))

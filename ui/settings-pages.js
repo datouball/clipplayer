@@ -161,7 +161,7 @@ function settingsPages(c, engine) {
       ),
     interface: group(
       '外观',
-      select('scheme', '播放器与设置配色', { night: '深色', day: '浅色' }),
+      select('scheme', '界面配色', { night: '深色', day: '浅色' }),
       num(
         'railWidth',
         '右栏宽度',
@@ -635,7 +635,7 @@ function settingsPages(c, engine) {
       ) +
       group(
         '程序信息',
-        row('Clipplayer', '0.4.0'),
+        row('Clipplayer', '0.5.0'),
         row('播放内核', title('version')),
       ),
     advanced:

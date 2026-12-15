@@ -187,7 +187,7 @@ async function preview(n) {
     ctx.drawImage(img, 0, 0)
     ctx.restore()
     ctx.lineWidth = img.width / 140
-    ctx.strokeStyle = '#bdaaff'
+    ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent')
     ctx.strokeRect(x * img.width, y * img.height, w * img.width, h * img.height)
   }
   const point = (e) =>
@@ -260,7 +260,8 @@ async function displayNote() {
     esc(method[n.source_method] || '手动录入') +
     '</span><span class="grow"></span><label class="row"><input type="checkbox" id="verified" ' +
     (n.verified ? 'checked' : '') +
-    '>已校对</label></div><textarea id="quote" rows="3" placeholder="输入或校对台词"></textarea>' +
+    '>已校对</label><button id="pickTerm" class="current" title="在原句里选中单词或短语，或点击后再选词">选词制卡</button></div><textarea id="quote" rows="3" placeholder="输入或校对台词"></textarea>' +
+    '<div class="line" id="savedTerms" hidden></div>' +
     '<div class="line"><button class="secondary" data-process="prev">合并上句</button><button class="secondary" data-process="next">合并下句</button><button data-process="ai" class="current">' +
     icon('sparkles') +
     '翻译与解析</button></div>' +
@@ -278,6 +279,8 @@ async function displayNote() {
   })
   bind('#save', () => flush(true))
   bind('#make', () => go('studio', n.id))
+  bind('#pickTerm', () => pickTerm(n))
+  renderTerms(n)
   bind('#jump', () => open(n.media_path, n.timestamp_ms / 1000, true))
   $('#verified').onchange = (e) => {
     n.verified = e.target.checked

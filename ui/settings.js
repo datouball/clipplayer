@@ -463,9 +463,10 @@ async function settings() {
 async function applyInterface() {
   const a = cfg.config.prefs
   document.body.classList.toggle('keepHeader', a.compactHeader === false)
-  $('#rail').style.width = a.railWidth
-    ? 'min(' + Math.max(292, a.railWidth) + 'px, calc(100vw - 645px))'
-    : ''
+  $('#rail').style.setProperty(
+    '--railWidth',
+    a.railWidth ? Math.max(292, a.railWidth) + 'px' : '',
+  )
   $('#player').style.setProperty('--cueSize', a.cueSize + 'px')
   $('#welcome').className = a.logo
   $('.hero h1').textContent = a.logoText || '从一句台词开始'

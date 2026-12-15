@@ -1,0 +1,96 @@
+#termDialog {
+  width: min(560px, 90vw);
+  max-width: none;
+}
+#termQuote {
+  font-size: 18px;
+}
+#termQuote::selection,
+#quote::selection {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+#picked {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+#definition {
+  margin-top: 7px;
+}
+#removeTerm {
+  color: light-dark(#b52330, #ffa9a9);
+}
+#savedTerms {
+  margin-top: -5px;
+}
+#savedTerms button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#pickTerm {
+  font-size: 13px;
+  min-height: 30px;
+}
+.editbody > .stack {
+  min-width: 0;
+}
+.flashIndex {
+  width: clamp(295px, 30vw, 430px);
+}
+#flashList > .row {
+  margin: 0 4px 5px 8px;
+}
+#flashList button {
+  min-width: 0;
+}
+#flashList p {
+  font-weight: 600;
+  font-size: 16px;
+}
+#flashStage canvas,
+.flashFront {
+  max-height: 100%;
+  max-width: 100%;
+  box-shadow: 0 14px 45px #0006;
+}
+.flashFront {
+  height: 100%;
+  aspect-ratio: 4/5;
+  background: #faf7ef;
+  color: #272322;
+  display: grid;
+  align-content: safe center;
+  padding: 22px;
+  text-align: center;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font:
+    bold clamp(24px, 4vh, 42px)/1.3 Georgia,
+    var(--font);
+}
+.flashExport {
+  border-top: 1px solid var(--line);
+  padding: 16px 22px;
+  gap: 8px;
+}
+#exportHint {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#flashFormat {
+  flex: 1;
+}
+#flashList.hideMeanings small:first-of-type {
+  display: none;
+}
+@media (max-width: 1050px) {
+  .navExpanded .flashExport .row {
+    flex-wrap: wrap;
+  }
+  .navExpanded #flashFormat {
+    min-width: 135px;
+  }
+}

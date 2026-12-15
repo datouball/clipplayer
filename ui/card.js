@@ -25,7 +25,7 @@ function linesFor(ctx, text, width) {
   }
   return out
 }
-function paint(canvas, n, frame) {
+function paint(canvas, n, frame, flash = null) {
   const o = n.card_options
   const [a, b] = o.aspect_ratio.split(':').map(Number)
   const W = (canvas.width = a > b ? 2400 : 1800),
@@ -81,7 +81,13 @@ function paint(canvas, n, frame) {
   const vocab = words(n)
     .filter((s, i) => o.words.includes(i))
     .slice(0, 3)
-  const parts = [[n.quote.trim(), journal ? '600' : 'normal', quoteFont, 1, fg]]
+  const parts = flash
+    ? [[flash.term.replace(/\s+/g, ' '), 'bold', quoteFont, 1, fg]]
+    : [[n.quote.trim(), journal ? '600' : 'normal', quoteFont, 1, fg]]
+  if (flash) {
+    if (flash.meaning) parts.push([flash.meaning, '600', cn, 0.58, accent])
+    parts.push([n.quote, 'normal', quoteFont, 0.67, fg, true])
+  }
   if (o.show_sentence_trans && n.translation.trim())
     parts.push([n.translation, 'normal', cn, 0.55, sub])
   if (o.show_vocab_notes && vocab.length)
@@ -90,12 +96,13 @@ function paint(canvas, n, frame) {
     required,
     size = W * (landscape ? 0.044 : 0.057)
   do {
-    chunks = parts.map(([text, weight, family, ratio, color]) => {
+    chunks = parts.map(([text, weight, family, ratio, color, example]) => {
       const font = weight + ' ' + size * ratio + 'px ' + family
       ctx.font = font
       return {
         font,
         color,
+        example,
         lines: linesFor(ctx, text, max - 2),
         lh: size * ratio * 1.39,
       }
@@ -118,7 +125,7 @@ function paint(canvas, n, frame) {
     )
     return false
   }
-  if (!hasImage && y > H * 0.15) {
+  if (!flash && !hasImage && y > H * 0.15) {
     ctx.fillStyle = accent
     ctx.font = 'bold ' + W * 0.135 + 'px Georgia'
     ctx.fillText('“', margin - 5, y - W * 0.025)
@@ -126,7 +133,24 @@ function paint(canvas, n, frame) {
   for (const chunk of chunks) {
     ctx.font = chunk.font
     ctx.fillStyle = chunk.color
+    let cursor = 0
     for (const line of chunk.lines) {
+      if (chunk.example) {
+        const offset = n.quote.indexOf(line, cursor)
+        cursor = offset + line.length
+        const start = Math.max(0, flash.before.length - offset)
+        const end = Math.min(
+          line.length,
+          flash.before.length + flash.term.length - offset,
+        )
+        if (start < end) {
+          const x = ctx.measureText(line.slice(0, start)).width
+          const width = ctx.measureText(line.slice(0, end)).width - x
+          ctx.fillStyle = accent
+          ctx.fillRect(margin + x, y + chunk.lh * 0.9, width, chunk.lh * 0.04)
+          ctx.fillStyle = chunk.color
+        }
+      }
       ctx.fillText(line, margin, y + chunk.lh * 0.5, max)
       y += chunk.lh
     }

@@ -1,6 +1,6 @@
 {
   "productName": "Clipplayer",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "identifier": "studio.clipplayer.desktop",
   "build": { "frontendDist": "ui" },
   "app": {
@@ -13,7 +13,7 @@
         "minWidth": 940,
         "minHeight": 640,
         "center": true,
-        "backgroundColor": "#101216",
+        "backgroundColor": "#191c21",
         "visible": false,
         "theme": "Dark"
       }

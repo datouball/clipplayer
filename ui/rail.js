@@ -286,7 +286,11 @@ function syncCue(force = false) {
 
 function setLight(light) {
   document.body.classList.toggle('day', light)
-  $('#scheme').textContent = light ? '深色' : '浅色'
+  const scheme = $('#scheme')
+  scheme.title = light ? '切换到深色模式' : '切换到浅色模式'
+  scheme.setAttribute('aria-label', scheme.title)
+  setIcon(scheme, light ? 'moon' : 'sun')
+  window.__TAURI__.window.getCurrentWindow().setTheme(light ? 'light' : 'dark')
   localStorage.setItem('scheme', light ? 'day' : 'night')
 }
 
