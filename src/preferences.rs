@@ -8,6 +8,10 @@ pub static DEFAULTS: LazyLock<Config> =
 type Options = BTreeMap<String, String>;
 impl Config {
     pub fn complete(&mut self) {
+        // Pre-0.6 installations shipped a disabled and unreliable fullscreen timer.
+        if !self.prefs.contains_key("fullscreenVersion") {
+            self.prefs.insert("hideDeck".into(), json!(true));
+        }
         for (key, default) in &DEFAULTS.keys {
             self.keys
                 .entry(key.clone())
@@ -44,6 +48,15 @@ impl Config {
         Ok(list)
     }
     fn options(&self) -> Result<Options> {
+        if !matches!(
+            self.prefs["playbackEngine"].as_str(),
+            Some("mpv" | "lav" | "madvr")
+        ) || !matches!(
+            self.prefs["lavHwdec"].as_str(),
+            Some("system" | "none" | "cuda" | "dxva2" | "d3d11")
+        ) {
+            return Err("请选择有效的播放内核和 LAV 硬解模式".into());
+        }
         let mut out = Options::new();
         for k in DEFAULTS.mpv.keys() {
             let v = &self.mpv[k];
@@ -169,7 +182,9 @@ impl Config {
         // preference intact and automatically restore it when filters are off.
         if !vf.is_empty() {
             match self.mpv["hwdec"].as_str() {
-                Some("d3d11va") => put("hwdec", "d3d11va-copy".into()),
+                Some(mode @ ("d3d11va" | "nvdec" | "dxva2" | "vulkan")) => {
+                    put("hwdec", format!("{mode}-copy"))
+                }
                 Some("auto-safe" | "auto") => put("hwdec", "auto-copy".into()),
                 _ => {}
             }
@@ -207,7 +222,7 @@ impl Player {
             if old.get(k) == Some(v) || (self.surface == 0 && k == "vo") {
                 continue;
             }
-            let original = self.prop(k);
+            let original = self.mpv_prop(k);
             if let Err(e) = self.put(k, v) {
                 for (name, value) in previous.into_iter().rev() {
                     let _ = self.put(name, &value);
@@ -217,20 +232,45 @@ impl Player {
             previous.push((k.as_str(), original));
         }
         self.sub_delay = options["sub-delay"].parse().unwrap_or_default();
+        #[cfg(windows)]
+        {
+            self.output.engine = next.prefs["playbackEngine"]
+                .as_str()
+                .unwrap_or("mpv")
+                .into();
+            self.output.hardware = next.prefs["lavHwdec"].as_str().unwrap_or("system").into();
+            self.output.vobsub = next.prefs["directVobSub"] == true;
+        }
         Ok(())
     }
 }
 #[tauri::command]
-pub fn engine_info(state: Shared) -> Result<Value> {
+pub async fn engine_info(state: Shared<'_>) -> Result<Value> {
+    #[cfg(windows)]
+    let system = crate::directshow::capabilities();
+    #[cfg(not(windows))]
+    let system = Value::Null;
     let p = lock(&state.player)?;
-    let devices: Value = serde_json::from_str(&p.prop("audio-device-list")).map_err(err)?;
+    let devices: Value = serde_json::from_str(&p.prop("audio-device-list"))
+        .unwrap_or_else(|_| json!([{"name":"auto"}]));
+    #[cfg(windows)]
+    if let Some(ds) = &p.directshow {
+        let mut current = ds.state()["directshow"].take();
+        current["backend"] = json!("DirectShow · LAV");
+        current["system"] = system;
+        current["devices"] = devices;
+        current["version"] = json!(p.prop("mpv-version"));
+        current["notice"] = json!(p.notice);
+        return Ok(current);
+    }
     Ok(
-        json!({"devices":devices,"version":p.prop("mpv-version"),"vo":p.prop("current-vo"),
-        "hwdec":p.prop("hwdec-current"),"ao":p.prop("current-ao"),"fps":p.prop("container-fps"),"sync":p.prop("avsync")}),
+        json!({"devices":devices,"system":system,"backend":"libmpv","version":p.prop("mpv-version"),"vo":p.prop("current-vo"),
+        "hwdec":p.prop("hwdec-current"),"requested":p.prop("hwdec"),"ao":p.prop("current-ao"),
+        "fps":p.prop("container-fps"),"sync":p.prop("avsync"),"notice":p.notice}),
     )
 }
 #[tauri::command]
-pub fn screenshot(state: Shared) -> Result<String> {
+pub async fn screenshot(state: Shared<'_>) -> Result<String> {
     let db = state.vault()?;
     let (dir, format, mode) = {
         let v = lock(&db)?;
@@ -254,6 +294,36 @@ pub fn screenshot(state: Shared) -> Result<String> {
     let p = lock(&state.player)?;
     if !p.loaded {
         return Err("请先打开视频".into());
+    }
+    #[cfg(windows)]
+    if p.directshow.is_some() {
+        let source = p.path.clone();
+        let time = p.num("time-pos");
+        drop(p);
+        let result = crate::media::program("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-nostdin",
+                "-n",
+                "-ss",
+                &time.to_string(),
+                "-i",
+                &source,
+                "-map",
+                "0:v:0",
+                "-frames:v",
+                "1",
+                "-update",
+                "1",
+            ])
+            .arg(&path)
+            .output()
+            .map_err(err)?;
+        if !result.status.success() || !path.is_file() {
+            return Err("DirectShow 原始视频帧截图失败".into());
+        }
+        return Ok(path.display().to_string());
     }
     p.cmd(&[
         "screenshot-to-file",
@@ -329,6 +399,32 @@ mod tests {
         assert!(!c.mpv.contains_key("unknown"));
         let saved: Config = toml::from_str(&toml::to_string_pretty(&c).unwrap()).unwrap();
         assert_eq!(saved.options().unwrap(), c.options().unwrap());
+    }
+    #[test]
+    fn fullscreen_and_output_preferences_survive_round_trips() {
+        let mut c: Config = toml::from_str("[prefs]\nhideDeck = false").unwrap();
+        c.complete();
+        assert_eq!(c.prefs["hideDeck"], true);
+        c.prefs.insert("hideDeck".into(), json!(false));
+        c.prefs.insert("playbackEngine".into(), json!("madvr"));
+        c.prefs.insert("lavHwdec".into(), json!("d3d11"));
+        c.prefs.insert("railWidth".into(), json!(384));
+        let mut next: Config = toml::from_str(&toml::to_string_pretty(&c).unwrap()).unwrap();
+        next.complete();
+        assert_eq!(next.prefs, c.prefs);
+        assert!(next.options().is_ok());
+        next.prefs.insert("playbackEngine".into(), json!("unknown"));
+        assert!(next.options().is_err());
+    }
+    #[test]
+    fn nvdec_copy_is_limited_to_cpu_video_filters() {
+        let mut c = DEFAULTS.clone();
+        c.mpv.insert("hwdec".into(), json!("nvdec"));
+        assert_eq!(c.options().unwrap()["hwdec"], "nvdec");
+        c.prefs.insert("sharpen".into(), json!(true));
+        assert_eq!(c.options().unwrap()["hwdec"], "nvdec-copy");
+        c.prefs.insert("sharpen".into(), json!(false));
+        assert_eq!(c.options().unwrap()["hwdec"], "nvdec");
     }
     #[test]
     fn subtitle_anchors_alpha_and_validation() {

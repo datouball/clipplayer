@@ -78,7 +78,7 @@ function settingsPages(c, engine) {
       note,
     )
   const select = (k, title, items, note) => {
-    const list = Array.isArray(items) ? items : Object.entries(items)
+    const list = Array.isArray(items) ? [...items] : Object.entries(items)
     if (!list.some(([key]) => key === data[k]))
       list.push([data[k], data[k] + '（当前值）'])
     return row(
@@ -109,7 +109,7 @@ function settingsPages(c, engine) {
     none: '无操作',
     toggle: '播放 / 暂停',
     full: '切换全屏',
-    mark: '打点记句',
+    mark: '创建笔记',
     mute: '静音',
     panel: '展开 / 收起右栏',
     sub: '字幕开关',
@@ -127,10 +127,95 @@ function settingsPages(c, engine) {
     name,
     name === 'auto' ? '系统默认设备' : description,
   ])
-  const title = (key) =>
-    `<span class="prefValue">${esc(engine[key] || '—')}</span>`
+  const decoder = !p.loaded
+    ? ''
+    : {
+        no: '软件解码',
+        avcodec: '软件解码 · avcodec',
+        nvdec: 'NVIDIA NVDEC',
+        'nvdec-copy': 'NVIDIA NVDEC 回拷',
+        d3d11va: 'D3D11VA',
+        'd3d11va-copy': 'D3D11VA 回拷',
+        'd3d11 cb direct': 'D3D11 回拷',
+        'dxva2cb direct': 'DXVA2 回拷',
+      }[engine.hwdec] || engine.hwdec
+  const title = (key) => {
+    const value =
+      key === 'hwdec'
+        ? decoder
+        : key === 'fps' && Number(engine.fps) > 0
+          ? +Number(engine.fps).toFixed(3)
+          : engine[key]
+    return `<span class="prefValue">${esc(value || '—')}</span>`
+  }
   const jump = (key, name) =>
     `<button data-jump="${key}">${name}${icon('chevron-right')}</button>`
+  const system = engine.system
+  const gpuNames =
+    system?.gpus.map((g) => g.name).join('、') || '未读取到显卡信息'
+  const installed = (key) => (system?.[key] ? '已注册' : '未检测到')
+  const active = [engine.backend, engine.vo, decoder]
+    .filter(Boolean)
+    .join(' · ')
+  const backend = system
+    ? group(
+        '播放内核',
+        select('playbackEngine', '下次打开视频时使用', {
+          mpv: 'libmpv · 默认',
+          lav: 'DirectShow · LAV + EVR',
+          madvr: 'DirectShow · LAV + madVR',
+        }),
+        row(
+          '当前输出',
+          `<span class="prefValue">${esc(p.loaded ? active : '尚未打开影片')}</span>`,
+        ),
+        help('本机显卡　' + esc(gpuNames)),
+        engine.notice ? help(esc(engine.notice)) : '',
+        p.loaded
+          ? buttons(
+              button('reloadOutput', '应用并重新打开当前影片', 'refresh-cw'),
+            )
+          : '',
+      )
+    : ''
+  const directShow = system
+    ? group(
+        'DirectShow · Windows x64',
+        select(
+          'lavHwdec',
+          'LAV Video 硬件解码',
+          {
+            system: '沿用 LAV 设置',
+            none: '仅软件解码',
+            d3d11: 'D3D11',
+            dxva2: 'DXVA2 回拷',
+            cuda: 'NVIDIA CUVID',
+          },
+          '按本次播放设置，不修改系统级 LAV 配置。',
+        ),
+        check(
+          'directVobSub',
+          '使用 DirectVobSub 显示字幕',
+          '关闭时，仍可在右栏阅读和记录内封文本字幕。',
+        ),
+        help(
+          '本机组件　' +
+            [
+              ['splitter', 'LAV Splitter'],
+              ['video', 'LAV Video'],
+              ['audio', 'LAV Audio'],
+              ['madvr', 'madVR'],
+              ['vobsub', 'DirectVobSub'],
+            ]
+              .map(([k, n]) => n + ' ' + installed(k))
+              .join('，') +
+            '。',
+        ),
+        help(
+          '连接失败会改用 libmpv。EVR 兼容模式需要回读画面，高分辨率下开销较大。DirectShow 使用 DirectSound 输出，截图保存原始视频帧。画面调节、着色器和字幕样式仅对 libmpv 生效。',
+        ),
+      )
+    : ''
   return {
     general:
       group(
@@ -157,22 +242,24 @@ function settingsPages(c, engine) {
         jump('interface', '用户界面'),
         jump('keys', '快捷键'),
         jump('style', '字幕默认样式'),
-        jump('library', '本地笔记本'),
+        jump('library', '笔记目录与学习设置'),
       ),
     interface: group(
       '外观',
-      select('scheme', '界面配色', { night: '深色', day: '浅色' }),
+      select('scheme', '明暗模式', { night: '深色', day: '浅色' }),
+      select('palette', '主题配色', palettes),
+      '<div id="palettePreview" class="row" aria-label="配色预览"></div>',
       num(
         'railWidth',
         '右栏宽度',
         0,
-        520,
+        720,
         1,
         'px',
-        '0 表示自适应，固定宽度最小为 292 像素。',
+        '拖动右栏左边缘调整，双击恢复自适应。0 表示自适应，最小宽度为 292 像素。',
       ),
       num('cueSize', '右栏字幕字号', 12, 26, 1, 'px'),
-      check('compactHeader', '播放时收起右栏一并隐藏顶栏'),
+      check('compactHeader', '播放时收起右栏一并精简顶栏'),
       check('onTop', '窗口始终置顶'),
     ),
     formats:
@@ -221,7 +308,7 @@ function settingsPages(c, engine) {
     logo: group(
       '未打开视频时的画面',
       select('logo', '背景', {
-        dusk: '湖畔暮色',
+        dusk: '海岸暮色',
         plain: '纯黑',
         minimal: '仅显示打开按钮',
       }),
@@ -280,8 +367,10 @@ function settingsPages(c, engine) {
       buttons(button('openDVD', '选择目录并播放', 'folder-open')),
     ),
     output:
+      backend +
+      '<div id="mpvOptions">' +
       group(
-        '渲染与解码',
+        'libmpv · 渲染与解码',
         select('vo', '视频渲染器', {
           'gpu-next,gpu': '自动 · 优先 GPU Next',
           'gpu-next': 'GPU Next',
@@ -290,8 +379,12 @@ function settingsPages(c, engine) {
         select('hwdec', '硬件解码', {
           'auto-safe': '自动兼容',
           auto: '自动',
+          nvdec: 'NVIDIA NVDEC',
+          'nvdec-copy': 'NVIDIA NVDEC 回拷',
           d3d11va: 'D3D11VA',
           'd3d11va-copy': 'D3D11VA 回拷',
+          'auto-copy': '自动回拷',
+          'dxva2-copy': 'DXVA2 回拷',
           no: '仅软件解码',
         }),
         select('tone-mapping', 'HDR 色调映射', {
@@ -303,9 +396,15 @@ function settingsPages(c, engine) {
           'bt.2390': 'BT.2390',
         }),
         help(
-          '更换输出方式后请重新打开视频。可在「高级」查看实际渲染器和解码方式。',
+          'NVIDIA 显卡可选 NVDEC 或 NVDEC 回拷。实际解码取决于显卡、驱动和影片格式，可在「高级」查看。' +
+            (system?.gpus.length && !system.gpus.some((g) => g.nvidia)
+              ? '本机未检测到 NVIDIA 显卡。'
+              : ''),
         ),
-      ) + group('声音', jump('audio', '选择音频输出设备')),
+      ) +
+      group('声音', jump('audio', '选择音频输出设备')) +
+      '</div>' +
+      directShow,
     shaders:
       group(
         '图像处理',
@@ -337,7 +436,7 @@ function settingsPages(c, engine) {
       check(
         'hideDeck',
         '全屏播放时自动隐藏控制栏',
-        '静止约 2 秒后隐藏，移动鼠标或暂停时显示。',
+        '鼠标静止约 2 秒后隐藏，移动鼠标时显示。',
       ),
       help('按 Esc 退出全屏，或在播放画面单击右键打开菜单。'),
     ),
@@ -467,8 +566,11 @@ function settingsPages(c, engine) {
       help('更改声道、采样率或独占模式后请重新打开视频。'),
     ),
     external:
+      (system
+        ? group('Windows 播放组件', jump('output', '硬件解码、LAV 与 madVR'))
+        : '') +
       group(
-        'FFmpeg 视频滤镜',
+        'libmpv · FFmpeg 视频滤镜',
         check('flipH', '水平镜像'),
         check('flipV', '垂直翻转'),
         check('sharpen', '锐化 · unsharp'),
@@ -478,7 +580,7 @@ function settingsPages(c, engine) {
         ),
       ) +
       group(
-        'FFmpeg 音频滤镜',
+        'libmpv · FFmpeg 音频滤镜',
         check('normalize', '动态音量均衡 · dynaudnorm'),
         slider('bass', '低音', -12, 12, 'dB'),
         slider('treble', '高音', -12, 12, 'dB'),
@@ -623,19 +725,10 @@ function settingsPages(c, engine) {
       }).map(([k, t]) => slider(k, t, -100, 100)),
     ),
     other:
-      group(
-        '本地文件',
-        help(esc(cfg.root)),
-        buttons(
-          button('openRoot', '打开笔记目录', 'folder'),
-          button('changeRoot', '切换目录', 'folder-open'),
-          button('reindex', '重建索引', 'refresh-cw'),
-        ),
-        help('切换时将加载目标目录的设置并结束共看，原有笔记保留在原目录中。'),
-      ) +
+      group('本地文件', jump('library', '笔记目录与重建索引')) +
       group(
         '程序信息',
-        row('Clipplayer', '0.5.0'),
+        row('Clipplayer', esc(cfg.version)),
         row('播放内核', title('version')),
       ),
     advanced:
@@ -653,18 +746,33 @@ function settingsPages(c, engine) {
       ) +
       group(
         '当前播放信息',
+        row('播放内核', title('backend')),
         row('视频输出', title('vo')),
-        row('硬件解码', title('hwdec')),
+        row('实际解码方式', title('hwdec')),
+        ...(engine.backend === 'libmpv'
+          ? [row('解码偏好', title('requested'))]
+          : []),
         row('音频输出', title('ao')),
         row('视频帧率', title('fps')),
         row('音画偏差（秒）', title('sync')),
       ),
     library:
       group(
-        '本地笔记本',
-        help(esc(cfg.root)),
-        jump('other', '切换目录与重建索引'),
-        check('pause_on_mark', '打点时暂停视频'),
+        '笔记目录',
+        `<div class="prefActions"><input type="text" id="vaultPath" aria-label="笔记目录" aria-describedby="vaultError" spellcheck="false" value="${esc(cfg.root)}">${button('changeRoot', '浏览…', 'folder-open')}</div>
+        <p role="alert" id="vaultError" hidden></p>`,
+        help(
+          '填写已有文件夹的完整路径，或浏览选择。应用后加载目标目录的设置并结束共看。原目录的笔记和素材会保留在原处。',
+        ),
+        buttons(
+          button('openRoot', '打开当前目录', 'folder'),
+          button('reindex', '重建索引', 'refresh-cw'),
+          button('deletedNotes', '回收站', 'rotate-ccw'),
+        ),
+      ) +
+      group(
+        '新建笔记',
+        check('pause_on_mark', '创建笔记时暂停视频'),
         check('capture_audio', '同时保存约 8 秒原声'),
       ) +
       group(
@@ -675,8 +783,11 @@ function settingsPages(c, engine) {
       ),
     cards: group(
       '制作卡片',
-      select('template', '模板', templates),
+      select('template', '模板', templateList()),
       select('aspect_ratio', '画幅', ratios),
+      help(
+        '在卡片工作室选择「自定义布局」并存为模板后，可在这里设为默认值。自定义模板沿用保存的像素尺寸。',
+      ),
     ),
     speech:
       group(
@@ -692,7 +803,7 @@ function settingsPages(c, engine) {
       ) + group('画面识别', input('ocr_language', 'OCR 语言', 'eng / chi_sim')),
     translation: group(
       '翻译与词语解析',
-      check('auto_ai', '打点后自动解析台词'),
+      check('auto_ai', '创建笔记后自动解析台词'),
       input('ai_url', '兼容 API 地址', 'http://localhost:11434/v1'),
       input('ai_model', '模型名称'),
       help(

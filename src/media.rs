@@ -158,7 +158,7 @@ fn adjacent(cues: &[Cue], ms: u64, prev: bool) -> Result<String> {
         .ok_or("未找到相邻字幕".into())
 }
 
-pub fn neighbor(n: &Note, prev: bool) -> Result<String> {
+fn note_cues(n: &Note) -> Result<Vec<Cue>> {
     let m = &n.meta;
     let external = !m.subtitle_file.is_empty();
     let file = if external {
@@ -174,11 +174,25 @@ pub fn neighbor(n: &Note, prev: bool) -> Result<String> {
             .map_err(|_| "没有选中的字幕轨")?
             .saturating_sub(1)
     };
+    read_cues(file, idx)
+}
+
+pub fn neighbor(n: &Note, prev: bool) -> Result<String> {
     adjacent(
-        &read_cues(file, idx)?,
-        m.subtitle_ms.unwrap_or(m.timestamp_ms),
+        &note_cues(n)?,
+        n.meta.subtitle_ms.unwrap_or(n.meta.timestamp_ms),
         prev,
     )
+}
+
+pub fn captured_text(n: &Note) -> Option<String> {
+    let time = n.meta.subtitle_ms.unwrap_or(n.meta.timestamp_ms);
+    note_cues(n)
+        .ok()?
+        .into_iter()
+        .rev()
+        .find(|c| c.start <= time && time < c.end)
+        .map(|c| c.text)
 }
 
 pub fn read_cues(file: &str, idx: usize) -> Result<Vec<Cue>> {
@@ -427,6 +441,23 @@ mod tests {
         n.meta.timestamp_ms = 2625;
         n.meta.subtitle_track = "1".into();
         n
+    }
+    #[test]
+    #[ignore = "needs FFmpeg on PATH"]
+    fn pending_quote_uses_original_subtitle_time_and_track() {
+        let mut note = sample();
+        assert_eq!(captured_text(&note).unwrap(), "We made it just in time.");
+        note.meta.subtitle_ms = Some(6225);
+        assert_eq!(
+            captured_text(&note).unwrap(),
+            "Look at the way the light hits the water."
+        );
+        note.meta.subtitle_track = "no".into();
+        assert_eq!(captured_text(&note), None);
+        let srt = temp("srt");
+        fs::write(&srt.0, "1\n00:00:06,000 --> 00:00:07,000\n外部台词\n").unwrap();
+        note.meta.subtitle_file = srt.0.to_string_lossy().into_owned();
+        assert_eq!(captured_text(&note).unwrap(), "外部台词");
     }
     #[test]
     #[ignore = "needs FFmpeg on PATH"]

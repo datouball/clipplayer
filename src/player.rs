@@ -1,3 +1,5 @@
+#[cfg(windows)]
+use crate::directshow::{self, Launch, Session};
 use crate::{exe_dir, Result};
 use libloading::Library;
 use serde_json::{json, Value};
@@ -33,6 +35,11 @@ pub struct Player {
     pub sub_delay: f64,
     pub failure: String,
     pub tracks: Vec<Value>,
+    pub notice: String,
+    #[cfg(windows)]
+    pub directshow: Option<Session>,
+    #[cfg(windows)]
+    pub output: directshow::Output,
 }
 // All client API access is serialized by the app mutex. Native view geometry
 // is changed only on the window thread.
@@ -96,6 +103,11 @@ impl Player {
                 loaded: false,
                 sub_delay: 0.,
                 tracks: vec![],
+                notice: String::new(),
+                #[cfg(windows)]
+                directshow: None,
+                #[cfg(windows)]
+                output: Default::default(),
             };
             for (k, v) in [
                 ("config", "no"),
@@ -131,6 +143,13 @@ impl Player {
         }
     }
     pub fn prop(&self, k: &str) -> String {
+        #[cfg(windows)]
+        if let Some(value) = self.directshow.as_ref().and_then(|ds| ds.prop(k)) {
+            return value;
+        }
+        self.mpv_prop(k)
+    }
+    pub fn mpv_prop(&self, k: &str) -> String {
         unsafe {
             let p = (self.get)(self.ctx, string(k).as_ptr());
             if p.is_null() {
@@ -145,12 +164,24 @@ impl Player {
         self.prop(k).parse().unwrap_or(0.)
     }
     pub fn put(&self, k: &str, v: &str) -> Result<()> {
+        #[cfg(windows)]
+        if let Some(ds) = &self.directshow {
+            if matches!(k, "pause" | "speed" | "ab-loop-a" | "ab-loop-b") {
+                return ds.action(k, v);
+            }
+        }
         if unsafe { (self.set)(self.ctx, string(k).as_ptr(), string(v).as_ptr()) } < 0 {
             return Err(format!("无法设置 {k}"));
         }
         Ok(())
     }
     pub fn cmd(&self, args: &[&str]) -> Result<()> {
+        #[cfg(windows)]
+        if let Some(ds) = &self.directshow {
+            if let ["seek", time, "absolute+exact"] = args {
+                return ds.action("sync-seek", time);
+            }
+        }
         let strings: Vec<_> = args.iter().map(|a| string(a)).collect();
         let mut argv: Vec<_> = strings.iter().map(|s| s.as_ptr()).collect();
         argv.push(ptr::null());
@@ -167,6 +198,26 @@ impl Player {
         }).collect()
     }
     pub fn status(&mut self) -> Value {
+        #[cfg(windows)]
+        if let Some(ds) = &self.directshow {
+            match ds.action("status", "") {
+                Ok(()) => {
+                    let mut data = ds.state();
+                    data["notice"] = json!(self.notice);
+                    return data;
+                }
+                Err(e) => {
+                    let time = self.num("time-pos");
+                    let paused = self.prop("pause") == "yes";
+                    self.close_directshow();
+                    self.notice = format!("外部滤镜已停止，切回 libmpv。{e}");
+                    if let Err(e) = self.load_mpv(&self.path.clone(), time, paused) {
+                        self.failure = e;
+                        self.loaded = false;
+                    }
+                }
+            }
+        }
         loop {
             let event = unsafe { &*(self.wait)(self.ctx, 0.) };
             match event.id {
@@ -185,7 +236,7 @@ impl Player {
             }
         }
         json!({
-            "path":self.path, "loaded":self.loaded, "error":self.failure,
+            "path":self.path, "loaded":self.loaded, "error":self.failure,"notice":self.notice,
             "time":self.num("time-pos"), "duration":self.num("duration"),
             "pause":self.prop("pause")=="yes", "eof":self.prop("eof-reached")=="yes",
             "speed":self.num("speed"), "volume":self.num("volume"), "mute":self.prop("mute")=="yes",
@@ -198,6 +249,60 @@ impl Player {
         if !Path::new(path).is_file() || !Path::new(path).is_absolute() {
             return Err("找不到视频文件".into());
         }
+        self.notice.clear();
+        #[cfg(windows)]
+        {
+            self.close_directshow();
+            if self.output.engine != "mpv" && self.surface != 0 {
+                // Release the native video surface before handing it to a renderer.
+                self.cmd(&["stop"])?;
+                let use_subs = self.output.vobsub && directshow::has_subtitles();
+                let opts = Launch {
+                    host: self.surface,
+                    parent: std::process::id(),
+                    path: path.into(),
+                    madvr: self.output.engine == "madvr",
+                    hardware: self.output.hardware.clone(),
+                    vobsub: use_subs,
+                    visible: self.prop("sub-visibility") == "yes",
+                    audio_languages: self.mpv_prop("alang"),
+                    subtitle_languages: self.mpv_prop("slang"),
+                    delay: self.sub_delay,
+                    volume: self.num("volume").clamp(0., 100.),
+                    mute: self.prop("mute") == "yes",
+                    speed: self.num("speed").clamp(0.25, 4.),
+                    time: time.max(0.),
+                    paused,
+                };
+                match Session::open(&opts) {
+                    Ok(ds) => {
+                        self.tracks = ds.state()["tracks"].as_array().cloned().unwrap_or_default();
+                        self.directshow = Some(ds);
+                        self.path = path.into();
+                        self.loaded = true;
+                        self.failure.clear();
+                        if !use_subs && self.tracks.iter().any(|t| t["kind"] == "sub") {
+                            self.notice = "未启用 DirectVobSub，文字字幕仅在右栏显示".into();
+                        }
+                        return Ok(());
+                    }
+                    Err(e) => self.notice = format!("外部滤镜不可用，已改用 libmpv。{e}"),
+                }
+            }
+        }
+        self.load_mpv(path, time, paused)
+    }
+    #[cfg(windows)]
+    fn close_directshow(&mut self) {
+        if let Some(ds) = self.directshow.take() {
+            for key in ["volume", "mute", "speed"] {
+                if let Some(value) = ds.prop(key) {
+                    let _ = self.put(key, &value);
+                }
+            }
+        }
+    }
+    fn load_mpv(&mut self, path: &str, time: f64, paused: bool) -> Result<()> {
         self.status();
         self.clear_loop()?;
         self.put("sub-delay", &self.sub_delay.to_string())?;
@@ -220,6 +325,14 @@ impl Player {
         self.put("ab-loop-a", "no")
     }
     pub fn action(&mut self, op: &str, value: &str) -> Result<()> {
+        #[cfg(windows)]
+        if let Some(ds) = &self.directshow {
+            ds.action(op, value)?;
+            if op == "subtitle" {
+                self.tracks = ds.state()["tracks"].as_array().cloned().unwrap_or_default();
+            }
+            return Ok(());
+        }
         let val = || {
             value
                 .parse::<f64>()
@@ -400,7 +513,11 @@ pub mod platform {
         Ok(child as isize)
     }
     pub fn position(_: &WebviewWindow, view: isize, r: [f64; 4], scale: f64, show: bool) {
-        let [x, y, w, h] = r.map(|v| (v * scale).round() as i32);
+        // Snap the two edges independently to avoid a one-pixel gap at fractional DPI.
+        let [left, top, width, height] = r;
+        let [x, y, right, bottom] =
+            [left, top, left + width, top + height].map(|v| (v * scale).round() as i32);
+        let (w, h) = (right - x, bottom - y);
         unsafe {
             SetWindowPos(
                 view as _,

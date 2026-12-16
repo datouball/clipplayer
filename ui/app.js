@@ -41,7 +41,7 @@ const keyNames = {
   toggle: '播放 / 暂停',
   prevVideo: '上一集',
   nextVideo: '下一集',
-  mark: '打点记句',
+  mark: '创建笔记',
   skipBack: '快退 5 秒',
   skipAhead: '快进 5 秒',
   back: '上一帧',
@@ -76,7 +76,7 @@ let cfg,
     ['notes', 'queue', 'cues'].find(
       (key) => key === localStorage.getItem('pane'),
     ) || 'cues',
-  tracks = false
+  tracks = localStorage.getItem('trackPanel') === 'open'
 let dragging = false,
   timer,
   toastTimer,
@@ -110,6 +110,8 @@ function setNavigation(expanded) {
   position()
 }
 function titles() {
+  const markKey = cfg.config.keys.mark || 'B'
+  $('[data-act=mark] kbd').textContent = markKey
   keyNames.skipBack = '快退 ' + cfg.config.prefs.skip + ' 秒'
   keyNames.skipAhead = '快进 ' + cfg.config.prefs.skip + ' 秒'
   $('[data-go=settings]').title = '设置  ' + cfg.config.keys.settings
@@ -169,7 +171,6 @@ function renderPlayer() {
     !rail && p.loaded && view === 'player',
   )
   syncCue()
-  if (p.pause) revealDeck()
   position()
 }
 async function poll() {
@@ -188,6 +189,7 @@ async function poll() {
       s.visible !== p.visible ||
       s.tracks.length !== p.tracks.length
     if (s.error && s.error !== p.error) toast(s.error)
+    if (s.notice && s.notice !== p.notice) toast(s.notice, 6500)
     const ended = s.loaded && s.eof && !p.eof && p.loaded && !s.error
     const delayChanged = p.delay !== s.delay
     const checkpoint =
@@ -242,6 +244,7 @@ async function open(path, time, paused = false, playlist) {
     loaded: false,
     eof: false,
     error: '',
+    notice: '',
     time,
     duration: 0,
     delay: 0,
@@ -250,27 +253,27 @@ async function open(path, time, paused = false, playlist) {
   if (!paused && cfg.config.prefs.fullscreenOpen && !full) await toggleFull()
   updateTransport()
   saveSession()
-  tracks = false
   renderPlayer()
   await refreshRail()
   await poll()
 }
 async function toggleFull() {
-  full = !full
+  const next = !full
+  await invoke('screen', { full: next })
+  full = next
   revealDeck()
-  if (full && tracks) {
-    tracks = false
-    renderRail()
-  }
   document.body.classList.toggle('full', full)
-  if (!full) renderRail()
+  renderRail()
   setIcon($('[data-act=full]'), full ? 'minimize' : 'maximize')
-  await invoke('screen', { full })
   position()
+  requestAnimationFrame(position)
 }
 async function action(op) {
   if (op === 'screenshot')
-    return toast('截图已保存到 ' + (await invoke('screenshot')))
+    return toast(
+      (p.directshow ? '原始视频帧已保存到 ' : '截图已保存到 ') +
+        (await invoke('screenshot')),
+    )
   if (op === 'settings') return go('settings')
   if (op === 'queue' || op === 'cues' || op === 'notes') return showPane(op)
   if (op === 'prevVideo' || op === 'nextVideo')
@@ -283,16 +286,14 @@ async function action(op) {
       await toggleFull()
       rail = true
     } else rail = !rail
-    tracks = false
     renderRail()
     return
   }
   if (op === 'tracks') {
+    if (full && p.loaded) return tracksMenu()
     if (full) await toggleFull()
-    rail = true
-    tracks = !tracks
-    renderRail()
-    return
+    if (rail && tracks) return showPane(pane)
+    return showPane('tracks')
   }
   if (op === 'full') return toggleFull()
   if (op === 'toggle' && !p.loaded) return action('open')
@@ -330,10 +331,7 @@ async function action(op) {
 async function makeNote(cue = null) {
   const n = await invoke('mark', { cue })
   toast(
-    (cue ? '已创建笔记  ' : '已打点  ') +
-      n.timestamp_display +
-      '  ·  ' +
-      (n.quote || '待补充原句'),
+    '已创建笔记  ' + n.timestamp_display + '  ·  ' + (n.quote || '待补充原句'),
     2200,
   )
   await refreshRail()
@@ -347,15 +345,20 @@ async function refreshRail() {
   }
 }
 function renderRail() {
-  $('#rail').hidden = !rail
-  setIcon(
-    $('[data-act=panel]'),
-    rail ? 'panel-right-close' : 'panel-right-open',
-  )
+  const visible = rail && !full
+  $('#railDock').classList.toggle('closed', !rail)
+  $('#railDock').inert = !visible
+  const toggle = $('#panelToggle')
+  setIcon(toggle, visible ? 'panel-right-close' : 'panel-right-open')
+  toggle.setAttribute('aria-expanded', String(visible))
+  toggle.setAttribute('aria-label', visible ? '收起右栏' : '展开右栏')
+  toggle.title =
+    toggle.getAttribute('aria-label') + '  ' + cfg.config.keys.panel
   updatePanes()
   $('#count').textContent = clips.length
   syncRoomPane()
   const el = $('#railbody')
+  el.querySelectorAll('img').forEach((img) => thumbs.unobserve(img))
   if (tracks) {
     const trackOptions = (kind) =>
       options(
@@ -363,17 +366,12 @@ function renderRail() {
           ['no', '关闭'],
           ...p.tracks
             .filter((t) => t.kind === kind)
-            .map((t) => [
-              t.id,
-              [t.id, t.lang, t.title || basename(t.external), t.codec]
-                .filter(Boolean)
-                .join(' · '),
-            ]),
+            .map((t) => [t.id, trackName(t)]),
         ],
         kind === 'audio' ? p.aid : p.sid,
       )
     el.innerHTML =
-      '<div class="stack pad"><div class="row"><h3 class="grow">音轨与字幕</h3><button id="closeTracks">' +
+      '<div class="stack pad"><div class="row"><h3 class="grow">音轨与字幕</h3><button id="closeTracks" title="返回上一面板">' +
       icon('x') +
       '</button></div><label>音轨<select id="aid">' +
       trackOptions('audio') +
@@ -390,17 +388,14 @@ function renderRail() {
       '<button id="loadsub" class="secondary">' +
       icon('plus') +
       '加载外挂字幕</button></div>'
-    bind('#closeTracks', () => {
-      tracks = false
-      renderRail()
-    })
+    bind('#closeTracks', () => showPane(pane))
     bind('#loadsub', () => action('subtitle'))
     for (const b of $$('[data-delay]'))
       b.onclick = () => adjustDelay(Number(b.dataset.delay))
     for (const k of ['sid', 'aid'])
       $('#' + k).onchange = (e) => ctl(k, e.target.value)
     $('#visible').onchange = () => action('sub')
-  } else if (pane !== 'notes') {
+  } else if (pane !== 'notes' || !rail) {
     position()
     return
   } else if (clips.length) {
@@ -465,6 +460,14 @@ function renderList(el, notes, book) {
       )
       .join('') || '<div class="empty muted">没有符合条件的笔记</div>'
   el.querySelectorAll('img').forEach((img) => thumbs.observe(img))
+  el.oncontextmenu = (e) => {
+    e.preventDefault()
+    const id = e.target.closest('button')?.dataset.id
+    return noteMenu(
+      notes.find((n) => n.id === id),
+      book,
+    )
+  }
   el.onclick = async (e) => {
     const id = e.target.closest('button')?.dataset.id
     if (!id) return
@@ -511,6 +514,7 @@ window.addEventListener('keydown', async (e) => {
     assigned = null
     return
   }
+  if (document.querySelector('dialog[open]')) return
   if (view === 'settings' && e.key === 'Escape') {
     const search = $('#prefFind')
     if (search?.value) {
@@ -532,6 +536,8 @@ window.addEventListener('keydown', async (e) => {
   }
   if (
     view !== 'player' ||
+    (e.target.id === 'railGrip' &&
+      ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) ||
     e.target.matches('textarea,select,input:not([type=range])')
   )
     return
@@ -562,6 +568,7 @@ async function go(page, id) {
     if (p.loaded && (!p.pause || duet.phase === 'connected')) await ctl('pause')
   }
   $('#listen')?.pause()
+  if (view === 'studio') studio.observer?.disconnect()
   view = page
   document.body.classList.toggle(
     'compact',
@@ -569,7 +576,10 @@ async function go(page, id) {
   )
   $$('main').forEach((m) => {
     m.hidden = m.id !== page
-    if (m.hidden && m.id !== 'player') m.replaceChildren()
+    if (m.hidden && m.id !== 'player') {
+      m.oncontextmenu = null
+      m.replaceChildren()
+    }
   })
   for (const b of $$('#modes [data-go]')) {
     const active = b.dataset.go === page
@@ -642,6 +652,11 @@ async function init() {
       }
     })
   new ResizeObserver(position).observe($('#stage'))
+  new ResizeObserver(() => {
+    updateRailBounds()
+    // A wide right pane can keep the video size fixed while navigation moves it.
+    position()
+  }).observe($('#player'))
   window.addEventListener('resize', position)
   const resumePath = cfg.config.prefs.restore ? readSession() : undefined
   renderRail()
@@ -654,4 +669,5 @@ async function init() {
       '有 ' + cfg.skipped.length + ' 个 Markdown 文件未能索引，请检查笔记目录',
     )
   await restoreSession(resumePath)
+  requestAnimationFrame(() => document.body.classList.add('ready'))
 }

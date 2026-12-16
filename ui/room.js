@@ -71,7 +71,7 @@ function appendChat(text, ms, kind) {
   else {
     const skip = document.createElement('button')
     skip.textContent =
-      (kind === 'mine' ? '我' : kind === 'clip' ? '共享打点' : '对方') +
+      (kind === 'mine' ? '我' : kind === 'clip' ? '共享台词' : '对方') +
       ' · ' +
       clock(ms / 1000)
     skip.title = '双方跳转至这条消息的时间点'

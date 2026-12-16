@@ -10,8 +10,7 @@
   transform: translate(-50%, -50%);
 }
 #welcome.minimal h1,
-#welcome.minimal p,
-.full.deckHidden .deck {
+#welcome.minimal p {
   display: none;
 }
 body:has(#settings:not([hidden])) #scheme {
@@ -214,6 +213,16 @@ body:has(#settings:not([hidden])) #scheme {
 #settings section + section {
   margin-top: 26px;
 }
+#mpvOptions:not(:first-child),
+#mpvOptions + section {
+  margin-top: 26px;
+}
+#settings [data-section='output'] .prefHelp {
+  overflow-wrap: anywhere;
+}
+#settings [data-section='output'] select:disabled {
+  opacity: 0.55;
+}
 #settings h3 {
   margin: 0 0 11px;
   color: var(--text);
@@ -225,6 +234,21 @@ body:has(#settings:not([hidden])) #scheme {
   border: 1px solid var(--line);
   border-radius: 11px;
   padding: 0 20px;
+}
+#settings #vaultPath {
+  flex: 1;
+}
+#settings #vaultPath[aria-invalid='true'] {
+  border-color: #d7553b;
+}
+#vaultError {
+  color: #ff9979;
+  font-size: 13px;
+  padding: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.day #vaultError {
+  color: #a93008;
 }
 .prefRow,
 .prefActions,

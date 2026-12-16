@@ -5,6 +5,14 @@ use tauri::{
 };
 
 // Native menus stay above the embedded mpv surface, including in fullscreen.
+#[tauri::command]
+pub fn copy_text(text: String) -> Result<()> {
+    arboard::Clipboard::new()
+        .map_err(err)?
+        .set_text(text)
+        .map_err(err)
+}
+
 #[derive(serde::Deserialize)]
 pub struct Item {
     id: String,

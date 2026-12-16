@@ -1,8 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[cfg(windows)]
+mod directshow;
 mod flashcards;
 mod media;
 mod menu;
 mod player;
+mod playlist;
 mod preferences;
 mod remote;
 mod room;
@@ -57,7 +60,10 @@ fn pin_window(window: WebviewWindow, on: bool) -> Result<()> {
 }
 #[tauri::command]
 fn screen(window: WebviewWindow, full: bool) -> Result<()> {
-    window.set_fullscreen(full).map_err(err)
+    window.set_fullscreen(full).map_err(err)?;
+    #[cfg(windows)]
+    window_frame(&window, full);
+    Ok(())
 }
 #[tauri::command]
 fn info(state: Shared) -> Result<Value> {
@@ -69,7 +75,7 @@ fn info(state: Shared) -> Result<Value> {
         .filter(|x| x.is_file())
         .and_then(|x| std::path::absolute(x).ok());
     Ok(
-        json!({"defaults":&*preferences::DEFAULTS,"config":v.config,"root":v.root,"skipped":v.skipped,"sample":exe_dir().join("Dusk.mkv"),"initial":initial,"speech":exe_dir().join("speech/ggml-base.en-q5_1.bin").is_file()}),
+        json!({"version":env!("CARGO_PKG_VERSION"),"templates":v.templates(),"defaults":&*preferences::DEFAULTS,"config":v.config,"root":v.root,"skipped":v.skipped,"sample":exe_dir().join("Dusk.mkv"),"initial":initial,"speech":exe_dir().join("speech/ggml-base.en-q5_1.bin").is_file()}),
     )
 }
 #[tauri::command]
@@ -117,7 +123,7 @@ async fn choose_videos(state: Shared<'_>) -> Result<Vec<String>> {
         .collect())
 }
 #[tauri::command]
-async fn choose(app: AppHandle, state: Shared<'_>, kind: String) -> Result<Option<String>> {
+async fn choose(kind: String) -> Result<Option<String>> {
     let picker = rfd::AsyncFileDialog::new();
     let file = match kind.as_str() {
         "sub" => {
@@ -131,23 +137,108 @@ async fn choose(app: AppHandle, state: Shared<'_>, kind: String) -> Result<Optio
         "vault" | "dvd" => picker.pick_folder().await,
         _ => return Err("不支持的文件类型".into()),
     };
-    let Some(file) = file else { return Ok(None) };
-    let path = file.path().to_owned();
-    if kind == "vault" {
-        room::leave(&app, &state, "切换笔记本，共看已结束")?;
-        let v = Vault::open(path.clone())?;
-        let db = state.vault()?;
-        let old = lock(&db)?.config.clone();
-        let mut player = lock(&state.player)?;
-        player.apply_config(&v.config, Some(&old))?;
-        if let Err(error) = vault::write(&state.location, path.to_string_lossy().as_bytes()) {
-            let _ = player.apply_config(&old, Some(&v.config));
-            return Err(error);
-        }
-        drop(player);
-        *lock(&state.db)? = Arc::new(Mutex::new(v));
+    Ok(file.map(|f| f.path().to_string_lossy().into_owned()))
+}
+#[tauri::command]
+async fn switch_vault(
+    app: AppHandle,
+    state: Shared<'_>,
+    path: PathBuf,
+    config: Option<Config>,
+) -> Result<()> {
+    if !path.is_absolute() || !path.is_dir() {
+        return Err("请填写已存在的文件夹的完整路径，或点击「浏览」选择目录".into());
     }
-    Ok(Some(path.to_string_lossy().into_owned()))
+    let db = state.vault()?;
+    let root = lock(&db)?.root.clone();
+    if path == root
+        || fs::canonicalize(&root).is_ok_and(|p| fs::canonicalize(&path).is_ok_and(|q| p == q))
+    {
+        return match config {
+            Some(c) => configure(state, c),
+            None => Ok(()),
+        };
+    }
+    let v = tauri::async_runtime::spawn_blocking(move || Vault::open(path))
+        .await
+        .map_err(err)?
+        .map_err(|e| format!("无法打开目标笔记目录。{e}"))?;
+    room::leave(&app, &state, "切换笔记本，共看已结束")?;
+    let mut active = lock(&state.db)?;
+    if !Arc::ptr_eq(&active, &db) {
+        return Err("笔记目录已切换，请重新打开设置".into());
+    }
+    let current = lock(&db)?;
+    let mut player = lock(&state.player)?;
+    // An explicit vault override must not change the desktop user's default vault.
+    let location = env::var_os("CLIPPLAYER_VAULT")
+        .is_none()
+        .then_some(state.location.as_path());
+    apply_vault_change(&mut player, &current, &v, config, location)?;
+    *active = Arc::new(Mutex::new(v));
+    Ok(())
+}
+
+// Validate the destination before committing edits to the current notebook.
+// A failed switch must leave the settings dialog free to retry or cancel.
+fn apply_vault_change(
+    player: &mut Player,
+    current: &Vault,
+    target: &Vault,
+    mut edits: Option<Config>,
+    location: Option<&std::path::Path>,
+) -> Result<()> {
+    let file = current.root.join("config.toml");
+    let pending = if let Some(c) = &mut edits {
+        c.complete();
+        let data = toml::to_string_pretty(c).map_err(err)?;
+        let original = fs::read(&file).map_err(err)?;
+        player.apply_config(c, Some(&current.config))?;
+        Some((data, original))
+    } else {
+        None
+    };
+    let previous = edits.as_ref().unwrap_or(&current.config);
+    if let Err(e) = player.apply_config(&target.config, Some(previous)) {
+        if edits.is_some() {
+            let _ = player.apply_config(&current.config, Some(previous));
+        }
+        return Err(format!("目标笔记目录的播放设置无效。{e}"));
+    }
+    let commit = || -> Result<()> {
+        if let Some((data, _)) = &pending {
+            vault::write(&file, data.as_bytes())?;
+        }
+        if let Some(path) = location {
+            if let Err(e) = vault::write(path, target.root.to_string_lossy().as_bytes()) {
+                if let Some((_, original)) = &pending {
+                    vault::write(&file, original)?;
+                }
+                return Err(e);
+            }
+        }
+        Ok(())
+    };
+    commit().inspect_err(|_| {
+        let _ = player.apply_config(&current.config, Some(&target.config));
+    })
+}
+#[tauri::command]
+fn set_rail_width(state: Shared, root: PathBuf, width: u32) -> Result<()> {
+    if width != 0 && !(292..=720).contains(&width) {
+        return Err("右栏宽度无效".into());
+    }
+    let db = state.vault()?;
+    let mut v = lock(&db)?;
+    if v.root != root {
+        return Err("笔记目录已切换".into());
+    }
+    let mut c = v.config.clone();
+    c.prefs.insert("railWidth".into(), json!(width));
+    let data = toml::to_string_pretty(&c).map_err(err)?;
+    vault::write(&v.root.join("config.toml"), data.as_bytes())?;
+    v.config = c;
+    Ok(())
 }
 #[tauri::command]
 fn configure(state: Shared, mut config: Config) -> Result<()> {
@@ -187,7 +278,11 @@ async fn play(
     paused: bool,
 ) -> Result<()> {
     room::leave(&app, &state, "切换影片，共看已结束")?;
-    lock(&state.player)?.load(&path, time, paused)
+    tauri::async_runtime::spawn_blocking(move || {
+        lock(&app.state::<App>().player)?.load(&path, time, paused)
+    })
+    .await
+    .map_err(err)?
 }
 #[tauri::command]
 async fn control(state: Shared<'_>, op: String, value: String) -> Result<()> {
@@ -231,7 +326,7 @@ async fn subtitles(state: Shared<'_>, path: String, sid: String) -> Result<Vec<m
         .map_err(err)?
 }
 
-fn prepare(app: AppHandle, db: Db, n: Note, c: Config) {
+fn prepare(app: AppHandle, db: Db, n: Note, c: Config, pending_text: bool) {
     let id = n.meta.id.clone();
     let notify = |msg: String| {
         let _ = app.emit("notice", msg);
@@ -255,16 +350,36 @@ fn prepare(app: AppHandle, db: Db, n: Note, c: Config) {
                 Err(e) => notify(format!("音频切片失败：{e}")),
             }
         }
+        // A DirectShow note may precede subtitle loading. Recover the quote
+        // from the original track and instant even if the user has since sought.
+        let recovered = if pending_text && n.quote.is_empty() {
+            media::captured_text(&n)
+        } else {
+            None
+        };
         let mut fresh = {
             let v = lock(&db)?;
             let mut current = v.read(&id)?;
+            let mut modified = audio_ready;
             if audio_ready {
                 current.meta.audio_clip = rel;
+            }
+            if let Some(text) =
+                recovered.filter(|_| current.quote.is_empty() && !current.meta.verified)
+            {
+                current.quote = text;
+                current.meta.source_method = "soft_sub".into();
+                modified = true;
+            }
+            if modified {
                 v.save(current)?
             } else {
                 current
             }
         };
+        if pending_text && !fresh.quote.is_empty() {
+            room::publish(&app, &fresh, false);
+        }
         update(&fresh);
         if c.auto_asr && fresh.quote.is_empty() {
             let quote = media::asr(&c, &fresh)?;
@@ -304,21 +419,36 @@ fn prepare(app: AppHandle, db: Db, n: Note, c: Config) {
         Ok(())
     };
     if let Err(e) = run() {
-        notify(e)
+        // The note may have been recycled during background capture.
+        if lock(&db).is_ok_and(|v| v.file(&id).is_ok()) {
+            notify(e)
+        }
     }
 }
 #[tauri::command]
 async fn mark(app: AppHandle, state: Shared<'_>, cue: Option<vault::CueSelection>) -> Result<Note> {
     let db = state.vault()?;
     let config = lock(&db)?.config.clone();
-    let draft = Note::capture(&*lock(&state.player)?, &config, cue)?;
+    let (draft, pending_text) = {
+        let player = lock(&state.player)?;
+        #[cfg(windows)]
+        let pending = if let Some(ds) = &player.directshow {
+            ds.action("status", "")?;
+            ds.state()["cuesPending"] == true
+        } else {
+            false
+        };
+        #[cfg(not(windows))]
+        let pending = false;
+        (Note::capture(&player, &config, cue)?, pending)
+    };
     let n = lock(&db)?.save(draft)?;
     if config.pause_on_mark {
         room::handle(&state, "pause", "")?
     }
     room::publish(&app, &n, true);
     let copy = n.clone();
-    tauri::async_runtime::spawn_blocking(move || prepare(app, db, copy, config));
+    tauri::async_runtime::spawn_blocking(move || prepare(app, db, copy, config, pending_text));
     Ok(n)
 }
 #[tauri::command]
@@ -424,24 +554,40 @@ async fn export(state: Shared<'_>, id: String, png: String, copy: bool) -> Resul
     vault::write(&path, &data)?;
     Ok(path.display().to_string())
 }
+#[cfg(windows)]
+fn window_frame(win: &WebviewWindow, full: bool) {
+    use windows_sys::Win32::Graphics::Dwm::*;
+    if let Ok(hwnd) = win.hwnd() {
+        let corners = if full {
+            DWMWCP_DONOTROUND
+        } else {
+            DWMWCP_ROUND
+        };
+        let border = if full {
+            DWMWA_COLOR_NONE
+        } else {
+            DWMWA_COLOR_DEFAULT
+        };
+        // Windows 11 can keep a one-pixel DWM outline even on a borderless window.
+        for (attribute, value) in [
+            (DWMWA_WINDOW_CORNER_PREFERENCE, corners as u32),
+            (DWMWA_BORDER_COLOR, border),
+        ] {
+            unsafe {
+                DwmSetWindowAttribute(
+                    hwnd.0,
+                    attribute as u32,
+                    std::ptr::from_ref(&value).cast(),
+                    std::mem::size_of_val(&value) as u32,
+                );
+            }
+        }
+    }
+}
 fn setup(app: &mut tauri::App) -> Result<()> {
     let win = app.get_webview_window("main").unwrap();
     #[cfg(windows)]
-    if let Ok(hwnd) = win.hwnd() {
-        use windows_sys::Win32::Graphics::Dwm::{
-            DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-        };
-        // Let DWM handle maximized and snapped windows. Older systems ignore this hint.
-        let corners = DWMWCP_ROUND;
-        unsafe {
-            DwmSetWindowAttribute(
-                hwnd.0,
-                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-                std::ptr::from_ref(&corners).cast(),
-                std::mem::size_of_val(&corners) as u32,
-            );
-        }
-    }
+    window_frame(&win, false);
     let config_dir = app.path().app_config_dir().map_err(err)?;
     fs::create_dir_all(&config_dir).map_err(err)?;
     let location = config_dir.join("vault.txt");
@@ -478,6 +624,14 @@ fn setup(app: &mut tauri::App) -> Result<()> {
     Ok(())
 }
 fn main() {
+    #[cfg(windows)]
+    if env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--directshow-worker")
+    {
+        directshow::worker();
+        return;
+    }
     tauri::Builder::default()
         .setup(|app| {
             if let Err(msg) = setup(app) {
@@ -495,9 +649,14 @@ fn main() {
             screen,
             info,
             choose,
+            switch_vault,
             choose_videos,
             siblings,
+            playlist::movie_preview,
+            playlist::reveal_movie,
+            set_rail_width,
             menu::popup,
+            menu::copy_text,
             subtitles,
             configure,
             preferences::engine_info,
@@ -517,6 +676,13 @@ fn main() {
             list,
             rebuild,
             save,
+            vault::library::trash_note,
+            vault::library::deleted_notes,
+            vault::library::restore_note,
+            vault::library::export_note,
+            vault::library::reveal_note,
+            vault::templates::save_template,
+            vault::templates::delete_template,
             asset,
             process,
             export,
@@ -535,6 +701,57 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires TEST_LIBMPV"]
+    fn notebook_switch_validates_both_configs_before_saving() {
+        let temp = tempfile::tempdir().unwrap();
+        let original = Vault::open(temp.path().join("原目录")).unwrap();
+        let mut target = Vault::open(temp.path().join("新目录")).unwrap();
+        let file = original.root.join("config.toml");
+        let initial = fs::read(&file).unwrap();
+        let location = temp.path().join("vault.txt");
+        let mut player = Player::create(0).unwrap();
+        player.apply_config(&original.config, None).unwrap();
+        let mut edits = original.config.clone();
+        edits.mpv.insert("brightness".into(), json!(13));
+        edits.prefs.insert("cueSize".into(), json!(21));
+        target
+            .config
+            .prefs
+            .insert("playbackEngine".into(), json!("invalid"));
+        let switch = |player: &mut Player, target: &Vault, location: &std::path::Path| {
+            apply_vault_change(
+                player,
+                &original,
+                target,
+                Some(edits.clone()),
+                Some(location),
+            )
+        };
+        assert!(switch(&mut player, &target, &location).is_err());
+        assert_eq!(fs::read(&file).unwrap(), initial);
+        assert_eq!(player.num("brightness"), 0.);
+        assert!(!location.exists());
+        target
+            .config
+            .prefs
+            .insert("playbackEngine".into(), json!("mpv"));
+        target.config.mpv.insert("brightness".into(), json!(-5));
+        assert!(switch(&mut player, &target, &temp.path().join("missing/vault.txt")).is_err());
+        assert_eq!(fs::read(&file).unwrap(), initial);
+        assert_eq!(player.num("brightness"), 0.);
+        switch(&mut player, &target, &location).unwrap();
+        assert_eq!(player.num("brightness"), -5.);
+        assert_eq!(
+            fs::read_to_string(location).unwrap(),
+            target.root.to_string_lossy()
+        );
+        let saved: Config = toml::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+        assert_eq!(saved.prefs["cueSize"], 21);
+        assert_eq!(saved.mpv["brightness"], 13);
+        assert_eq!(target.config.prefs["cueSize"], 14);
+    }
 
     #[tokio::test]
     async fn sibling_scan_filters_files_and_keeps_selection_once() {

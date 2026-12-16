@@ -1,4 +1,4 @@
-# Clipplayer 0.5.0 user guide
+# Clipplayer 0.6.0 user guide
 
 [Home](../README.en.md) · [中文使用手册](./guide.md) · [Installation and troubleshooting](./release.md)
 
@@ -11,6 +11,18 @@ Use the top-left menu button to show or hide labels in the left navigation. Clip
 3. In **笔记** (Notes), open a note to join neighboring lines, replay audio, change the frame, translate the quote or explain a phrase. Moving the frame preserves the original mark time. Click a timestamp to return to the video. Changes save automatically. **Ctrl+S** saves immediately.
 4. Click **制作卡片** (Make card). Choose a Polaroid, widescreen or magazine layout and a 1:1, 4:5, 3:4 or 16:9 aspect ratio. Select up to three vocabulary entries. Changing the quote here also updates the note.
 5. **导出 PNG** writes an image under `assets`, replacing the previous export for that note. **复制图片** copies the image to the clipboard. The folder icon in the header opens the notebook.
+
+### Custom card layouts
+
+Open **卡片工作室 → 自定义布局**. Select the still, quote, translation, vocabulary, credit or timestamp on the canvas or in **图层**. Drag to move it and use the bottom-right handle to resize. Arrow keys move the layer one pixel. Hold Shift for ten pixels. You can also enter the exact X, Y, width and height.
+
+Choose a preset size or enter 240–4096 pixels for each dimension. Set a system font, size, weight, color and alignment for each text layer. Turn content on or off under **卡片内容**. Enlarge a box or reduce the font size if text overflows. Selection outlines stay out of the exported PNG.
+
+Click **存为模板** to name and reuse the layout. Select it in **设置 → 笔记与学习 → 默认卡片** to use it with new notes. Presets store layout and visibility options. Each note keeps a snapshot so updating or deleting a preset leaves existing cards intact.
+
+The reset button next to **图层** restores only the selected layer. For a named preset, the saved position, size and font size are scaled to your current canvas. Click **撤销** below the preview to undo a layout change.
+
+![Selecting the quote layer in the card studio](./images/studio.png)
 
 ## Vocabulary flashcards
 
@@ -26,7 +38,13 @@ Cards stay in the original local Markdown note and are excluded from shared view
 
 ## Playback and playlists
 
-**Tab** shows or hides the right sidebar with subtitles, playlist (**播放列表**), notes and chat (**聊天**). Hiding it during playback can also hide the header. The playlist button at the bottom brings the list back.
+Use **Tab** or the top-right panel button to toggle the right sidebar. Drag its left edge or focus the divider and press the arrow keys to change its width. Double-click to restore automatic sizing. The available range is 292–720 pixels, limited by the window width. **音轨与字幕** and the bottom caption button both open track selection. The panel stays selected when you collapse the sidebar, enter and leave fullscreen or restart Clipplayer.
+
+Use **F** to enter fullscreen. After about two seconds of inactivity the bottom controls hide, including while paused. Move the mouse to reveal them and press **Esc** to leave. Adjust this under **回放 → 全屏幕**. The caption button and the right-click menu let you switch tracks without leaving fullscreen. Black bars preserve the original aspect ratio.
+
+The three buttons above **播放列表** switch between thumbnails, details and a compact list. The first two views update the current video's progress during playback and seeking. Right-click a file to restart playback, reorder or remove it, reveal the file or change the view.
+
+![Light theme with the playlist in thumbnail view](./images/playlist.png)
 
 Opening one video normally replaces the queue with videos in that folder, ordered by the numbers in their names. Subfolders are skipped. Disable this in the playlist or player settings to append only the selected video. Opening several videos appends them in selection order and starts the first. **添加视频** (Add videos) appends without interrupting playback.
 
@@ -35,6 +53,8 @@ Click an episode to switch to it, or click the current one to pause or resume. R
 Playback normally advances to the next item and stops at the end. Automatic advance pauses during shared viewing. Manually changing videos ends the session.
 
 Right-click the video or bottom bar on Windows for playback, looping, speed, tracks, subtitle timing and settings. **字幕时间** (Subtitle timing) shifts subtitles by 0.1, 0.5 or 1 second or resets the offset. The tracks panel allows repeated fine adjustments. Offsets affect your own display and revert to the configured default on file change. Picture subtitles can be displayed but do not supply text for the list.
+
+Right-click a subtitle to copy it with or without its timestamp. A note's menu offers editing, replay, the card studio, favorites, export and recycling. Right-click the tracks panel to select streams or adjust timing. Right-click a chat message to copy it or jump to its time with your partner. Text inputs keep their standard editing menu.
 
 ## Keyboard shortcuts
 
@@ -56,15 +76,28 @@ Line navigation and looping require subtitle timing. Change keys under **播放�
 
 ## Settings
 
-Click the gear at the bottom left, press **Ctrl+,** or right-click → **设置与快捷键**. Search or expand the groups on the left. Switching sections preserves pending changes. **应用** (Apply) saves without leaving. **确定** (OK) saves and returns to playback. **取消** (Cancel) discards changes since the last apply. **恢复本页默认值** resets only the current page and requires Apply. Actions such as recording, opening files and changing notebooks take effect immediately.
+Click the gear at the bottom left, press **Ctrl+,** or right-click → **设置与快捷键**. Search or expand the groups on the left. Switching sections preserves pending changes. **应用** (Apply) saves without leaving. **确定** (OK) saves and returns to playback. **取消** (Cancel) discards changes since the last apply. **恢复本页默认值** resets only the current page and requires Apply. Recording and the local web remote start immediately.
 
 - **播放器** (Player) controls restoration, autoplay, sidebar width and font size, theme, always-on-top, welcome screen, mouse and keyboard. File formats affect selection and folder scans without changing Windows associations.
 - **回放** (Playback) includes skip and volume steps, aspect ratio, rotation, hardware decoding, HDR, fullscreen, shaders, synchronization and capture. Reopen the video where indicated. Actual hardware support depends on libmpv, the GPU and its driver.
 - **字幕 → 默认样式** (Subtitles → Default style) controls fonts, positioning, margins, outlines, colors, opacity and libass. The preview is approximate. ASS styles may override settings. Try **强制使用默认样式** (Force default style). Picture subtitles cannot be restyled as text. Large margins, rotation or scaling can move text off screen.
-- **内部滤镜** (Internal filters) covers decoding, audio language, channels, delay and devices. **扩展滤镜** (Additional filters) combines built-in FFmpeg effects including flip, sharpen, denoise, volume normalization, bass and treble. Video filters switch direct hardware decoding to copy-back mode. DirectShow plug-ins are not loaded here.
-- **调节** adjusts brightness, contrast, saturation, gamma and hue. **高级** covers buffers, dropped frames and actual output. **其它** includes notebook selection, index rebuilding and version information. **笔记与学习** controls marking, audio, cards, speech recognition, OCR and translation.
+- **播放器 → 用户界面** offers blue, green and amber palettes in light and dark modes. Use the sun or moon in the header to toggle modes. The sidebar and theme transitions follow the system's reduced motion preference.
+- **内部滤镜** (Internal filters) covers decoding, audio language, channels, delay and devices. **扩展滤镜** (Additional filters) combines libmpv's FFmpeg effects including flip, sharpen, denoise, volume normalization, bass and treble. Video filters switch direct hardware decoding to copy-back mode.
+- **调节** adjusts brightness, contrast, saturation, gamma and hue. **高级** covers buffers, dropped frames and actual output. **其它** shows version information. **笔记与学习** controls notebook location, index rebuilding, recycling, capture options, cards, speech recognition, OCR and translation.
 
 ![Subtitle color and opacity settings](./images/subtitles.png)
+
+### Video output and hardware decoding
+
+Choose the playback engine under **回放 → 输出**. Select **应用并重新打开当前影片** to reopen the current video paused at the same position. This ends a shared session. Check **当前输出** or **高级 → 当前播放信息** for the actual decoder.
+
+| Mode | Requirements and behavior |
+| --- | --- |
+| libmpv | The default. Choose automatic detection, D3D11VA, NVIDIA NVDEC, a copy-back mode or software decoding. Unsupported formats or drivers may trigger software fallback. |
+| DirectShow · LAV + EVR | Requires the registered 64-bit LAV Splitter Source, LAV Video and LAV Audio. EVR compatibility output reads frames back to system memory, which can cost more at high resolutions. |
+| DirectShow · LAV + madVR | Also requires 64-bit madVR. For either DirectShow mode you can use the system LAV preferences or override decoding with D3D11, DXVA2 copy-back, NVIDIA CUVID or software decoding for the session. |
+
+LAV, madVR and DirectVobSub are optional external components. In DirectShow mode, DirectVobSub handles on-screen and external subtitles. The sidebar can still read embedded text without it. Audio uses DirectSound and screenshots capture source frames. The libmpv picture controls, GLSL shaders, FFmpeg filters, audio device and subtitle style apply only to libmpv. Clipplayer attempts to fall back to libmpv if an external filter cannot start or its process exits.
 
 ### DVD, capture and local remote control
 
@@ -90,11 +123,16 @@ LAN requires mutual reachability and uses no public relay. Remote mode uses iroh
 
 ## Storage and backups
 
-The default notebook is `Clipplayer` under Documents. Select another trusted folder in settings, or set `CLIPPLAYER_VAULT` before launching to override the location. A notebook can specify external programs and network services. Switching folders does not move files.
+The default notebook is `Clipplayer` under Documents. Under **设置 → 笔记与学习 → 笔记目录**, type the full path of an existing folder or click **浏览** and then **应用** or **确定**. This ends shared viewing and loads the target folder's preferences. Existing files stay in their original folder. To migrate, close the app, copy the whole notebook, then select the copy. Choose trusted folders because a notebook can specify external programs and network services. Setting `CLIPPLAYER_VAULT` before launch overrides the default location for that process.
+
+If you edit the current notebook's settings at the same time, a successful switch saves those edits in the original folder. If the folder is missing or its configuration is invalid, check the message below the path field. Correct the problem and apply again, or click **取消** to discard the pending edits.
 
 - Back up the whole notebook, including `config.toml` and `shows/<title>/assets/` with JPG, MP3 and PNG files. Keep the videos separately. Correct `media_path` if a video moves so seeking and recapture work.
 - `shows/<title>/*.md` contains YAML metadata and four sections named Quote, Translation, Vocab & Notes and Personal Note. Preserve IDs, section headings and relative asset paths in external editors.
 - `.index/cache.db` is a rebuildable SQLite index. Startup scans the Markdown files. After external edits, refresh the notebook. Copy unsaved text before reloading a conflict.
+- `exports/` holds exported Markdown files and ZIP bundles. Each ZIP includes available images, audio and the exported card. Check personal notes and local paths before sharing either format.
+- `shows/<title>/.trash/` holds recycled Markdown. Assets remain in place. Restore from **回收站** in the notebook or settings. Clipplayer leaves conflicting files untouched. Leave shared viewing before recycling synchronized notes.
+- `templates/` contains the notebook's custom card layouts.
 - New settings are filled in when reading older configurations and written on save. Theme, queue, folder scan, autoplay and progress use local app storage. Moving the portable program folder alone does not move your notebook or playback history.
 
 ## Recognition and translation

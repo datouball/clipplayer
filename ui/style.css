@@ -16,7 +16,12 @@
   --r: 10px;
   --font: 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
 }
-body.day {
+body,
+.schemeSample {
+  --selected: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+body.day,
+.schemeSample.day {
   color-scheme: light;
   --bg: #eff3f8;
   --panel: #fff;
@@ -43,6 +48,27 @@ dialog {
 dialog::backdrop {
   background: #0009;
 }
+#trash {
+  width: min(540px, 80vw);
+  max-width: none;
+}
+#trash .scroll {
+  max-height: 55vh;
+}
+.trashRow {
+  border-top: 1px solid var(--line);
+  padding: 12px 7px 12px 0;
+  overflow-wrap: anywhere;
+}
+.trashRow .grow {
+  min-width: 0;
+}
+.trashRow p {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
 * {
   box-sizing: border-box;
 }
@@ -51,6 +77,8 @@ dialog::backdrop {
 }
 body {
   --navWidth: 56px;
+  --navOpenWidth: 178px;
+  --slide: 320ms cubic-bezier(0.32, 0, 0.18, 1);
   padding-left: var(--navWidth);
   margin: 0;
   background: var(--bg);
@@ -63,22 +91,11 @@ body {
   flex-direction: column;
 }
 body.navExpanded {
-  --navWidth: 178px;
+  --navWidth: var(--navOpenWidth);
 }
 body.full {
   padding: 0;
-}
-/* Keep the glass and its backdrop outside the native video rectangle. */
-body.navExpanded:not(.full)::before,
-#sidebar {
-  position: fixed;
-  inset: 0 auto 0 0;
-  width: var(--navWidth);
-}
-body.navExpanded:not(.full)::before {
-  content: '';
-  background: #42688c url(dusk.jpg) 76% center / cover;
-  background-blend-mode: luminosity;
+  background: black;
 }
 #sidebar,
 #modes {
@@ -87,13 +104,39 @@ body.navExpanded:not(.full)::before {
   gap: 5px;
 }
 #sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--navWidth);
+  overflow: hidden;
   padding: 4px 7px 9px;
   background: var(--bg);
   border-right: 1px solid var(--line);
 }
-.navExpanded #sidebar {
+/* Clip the full-size backdrop inside the moving edge so the image stays still. */
+#sidebar::before,
+#sidebar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--navOpenWidth);
+  z-index: -2;
+  opacity: 0;
+  pointer-events: none;
+}
+#sidebar::before {
+  background: #42688c url(dusk.jpg) 76% center / cover;
+  background-blend-mode: luminosity;
+  filter: blur(16px) saturate(130%);
+}
+#sidebar::after {
+  z-index: -1;
   background: linear-gradient(145deg, #ffffff0c, transparent 55%), var(--glass);
-  backdrop-filter: blur(18px) saturate(130%);
+}
+.navExpanded #sidebar::before,
+.navExpanded #sidebar::after {
+  opacity: 1;
+}
+.navExpanded #sidebar {
   border-color: color-mix(in srgb, var(--text) 10%, transparent);
   box-shadow: inset -1px 0 #ffffff0d;
 }
@@ -101,6 +144,8 @@ body.navExpanded:not(.full)::before {
   flex: 1;
 }
 #sidebar button {
+  overflow: hidden;
+  min-width: 0;
   position: relative;
   justify-content: start;
   height: 40px;
@@ -135,21 +180,33 @@ body.navExpanded:not(.full)::before {
   background: currentColor;
 }
 body:not(.navExpanded) #sidebar span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  opacity: 0;
+  transform: translateX(-10px);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .navExpanded #sidebar span {
-    animation: showLabel 150ms ease-out;
+  body.ready:not(.full) {
+    transition:
+      padding-left var(--slide),
+      var(--themeTransition, color 0s);
   }
-  @keyframes showLabel {
-    from {
-      opacity: 0;
-      transform: translateX(-5px);
-    }
+  body.ready #sidebar {
+    transition:
+      width var(--slide),
+      var(--themeTransition, border-color var(--slide));
+  }
+  body.ready #sidebar::before,
+  body.ready #sidebar::after {
+    transition: opacity var(--slide);
+  }
+  body.ready #sidebar span {
+    transition:
+      opacity 140ms ease-in,
+      transform var(--slide);
+  }
+  body.ready.navExpanded #sidebar span {
+    transition:
+      opacity 180ms ease-out 75ms,
+      transform var(--slide);
   }
 }
 button,
@@ -454,7 +511,7 @@ kbd {
 }
 body.full #sidebar,
 body.full header,
-body.full #rail {
+body.full #railDock {
   display: none;
 }
 #toast {
@@ -720,4 +777,117 @@ label {
   .preview img {
     max-height: 33vh;
   }
+}
+
+[data-palette='grove'] {
+  --bg: #141f1d;
+  --panel: #1b2926;
+  --chrome: #22342f;
+  --well: #13201d;
+  --line: #334a42;
+  --muted: #a4bcb3;
+  --text: #e9f5ef;
+  --accent: #7ddbb0;
+  --on-accent: #0f3021;
+  --glass: #102720dc;
+  --track: #506d61;
+}
+.day[data-palette='grove'] {
+  --bg: #eaf2ee;
+  --panel: #fcfffd;
+  --chrome: #f2f8f5;
+  --well: #edf5f0;
+  --line: #d5e5dc;
+  --muted: #52675f;
+  --text: #142f24;
+  --accent: #076942;
+  --on-accent: #fff;
+  --glass: #ebfaf0d6;
+  --track: #9ab7ab;
+}
+[data-palette='amber'] {
+  --bg: #211d1a;
+  --panel: #2a2521;
+  --chrome: #342c25;
+  --well: #221e1b;
+  --line: #4a3c30;
+  --muted: #c4b1a1;
+  --text: #faf2e9;
+  --accent: #ffb674;
+  --on-accent: #402008;
+  --glass: #291e14df;
+  --track: #735e4a;
+}
+.day[data-palette='amber'] {
+  --bg: #f6f1ea;
+  --panel: #fffdfa;
+  --chrome: #fcf8f2;
+  --well: #f5eee6;
+  --line: #e6dbcb;
+  --muted: #715e4b;
+  --text: #37291f;
+  --accent: #a14a0a;
+  --on-accent: #fff;
+  --glass: #fff6e5da;
+  --track: #beac96;
+}
+#palettePreview {
+  padding: 12px 16px;
+  flex-wrap: wrap;
+}
+#settings .schemeSample {
+  flex: 1;
+  min-width: 90px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+#settings .schemeSample[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.schemeSample i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.schemeSample[data-palette='coast']:not(.day) {
+  --accent: #79c6ff;
+  --bg: #191c21;
+  --text: #f1f5fa;
+  --line: #383e46;
+}
+/* Keep layout transitions running when the theme changes mid-slide. */
+body.switching {
+  --themeTransition:
+    background-color 300ms, color 300ms, border-color 300ms, box-shadow 300ms;
+}
+body.switching,
+.switching :where(header, #sidebar) {
+  transition: var(--themeTransition);
+}
+.switching
+  :is(
+    main,
+    .theater,
+    .deck,
+    #rail,
+    .railhead,
+    .sidefoot,
+    .panel,
+    .item,
+    .cue,
+    .filmRow,
+    .prefMain,
+    .prefNav,
+    .prefGroup,
+    button,
+    select,
+    textarea,
+    input,
+    small,
+    kbd
+  ) {
+  transition: var(--themeTransition) !important;
 }

@@ -41,6 +41,9 @@ settings = "Ctrl+,"
 screenshot = "Ctrl+Shift+S"
 
 [prefs]
+playbackEngine = "mpv"
+lavHwdec = "system"
+directVobSub = true
 restore = true
 resume = true
 skip = 5
@@ -57,7 +60,8 @@ wheel = "volume"
 logo = "dusk"
 logoText = "从一句台词开始"
 fullscreenOpen = false
-hideDeck = false
+hideDeck = true
+fullscreenVersion = 1
 shotMode = "subtitles"
 deviceVideo = ""
 deviceAudio = ""

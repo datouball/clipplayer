@@ -80,6 +80,13 @@ function noNotes(el) {
     icon('monitor-play') +
     '去播放器</button></div></div>'
   el.querySelector('button').onclick = () => go('player')
+  if (el.id === 'book') {
+    const b = document.createElement('button')
+    b.id = 'openTrash'
+    b.textContent = '查看回收站'
+    b.onclick = showTrash
+    el.querySelector('.empty').append(b)
+  }
 }
 async function search() {
   const id = ++queryToken
@@ -103,7 +110,9 @@ async function loadBook(id) {
   $('#book').innerHTML =
     '<div class="panel index"><div class="filters"><div class="row"><h2 class="grow">全部笔记　<small>' +
     all.length +
-    '</small></h2><button title="从 Markdown 重建索引" id="rebuild">' +
+    '</small></h2><button title="回收站" aria-label="回收站" id="openTrash">' +
+    icon('rotate-ccw') +
+    '</button><button title="从 Markdown 重建索引" id="rebuild">' +
     icon('refresh-cw') +
     '</button></div><input type="search" class="field" id="q" placeholder="搜索台词、译文或笔记" value="' +
     esc(filter.text) +
@@ -123,6 +132,7 @@ async function loadBook(id) {
     options([['', '全部标签'], ...tags], filter.tag) +
     '</select></div></div><div class="notes" id="results"></div></div><div id="editor" class="panel"></div>'
   bind('#rebuild', reindex)
+  bind('#openTrash', showTrash)
   for (const [selector, key] of [
     ['#q', 'text'],
     ['#filter', 'filter'],
@@ -169,7 +179,7 @@ async function preview(n) {
   const img = new Image()
   img.src = src
   await img.decode()
-  el.innerHTML = '<img alt="打点画面"><canvas hidden></canvas>'
+  el.innerHTML = '<img alt="笔记截图"><canvas hidden></canvas>'
   el.querySelector('img').src = src
   const canvas = el.querySelector('canvas')
   canvas.width = img.width
@@ -187,7 +197,9 @@ async function preview(n) {
     ctx.drawImage(img, 0, 0)
     ctx.restore()
     ctx.lineWidth = img.width / 140
-    ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent')
+    ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue(
+      '--accent',
+    )
     ctx.strokeRect(x * img.width, y * img.height, w * img.width, h * img.height)
   }
   const point = (e) =>

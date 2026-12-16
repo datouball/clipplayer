@@ -1,3 +1,5 @@
+pub mod library;
+pub mod templates;
 use crate::{err, player::Player, Result};
 use chrono::Local;
 use rusqlite::{params, Connection};
@@ -424,6 +426,7 @@ impl Vault {
     }
     pub fn save(&self, mut n: Note) -> Result<Note> {
         let file = if n.rev.is_empty() {
+            self.resolve_template(&mut n.meta.card_options);
             let dir = self.root.join("shows").join(safe_name(&n.meta.media_title));
             fs::create_dir_all(dir.join("assets")).map_err(err)?;
             let path = dir.join(format!(

@@ -4,13 +4,15 @@
 
 Clipplayer is a Windows video player for learning English from local files. Press **B** when you hear a line worth keeping. The player saves the subtitle text, timestamp, a still frame and a short audio clip. Click the timestamp to replay the scene, or turn the line and your translation into a picture card.
 
-**Vocabulary flashcards in 0.5.0.** Select a word or phrase in a saved line, then click **选词制卡**. Review the original dialogue and export Anki packages with optional stills, TSV, PNG or JPG from **闪卡**. [Flashcard guide](./docs/guide.en.md#vocabulary-flashcards)
+**Version 0.6.0** adds a resizable sidebar, three playlist views and a card layout editor. Right-click notes to export them, open the studio or move them to the recycle bin. Windows users can select installed LAV filters and madVR under **回放 → 输出**. [User guide](./docs/guide.en.md)
 
-Use the top-left menu button to expand the navigation or show only icons. Switch between the player, notebook, flashcards and card studio. Settings stays at the bottom left. The window uses native corners on Windows 11 and blue accents in both themes.
+Use the top-left menu button to expand the navigation or show only icons. Click the top-right panel button or press **Tab** to toggle the sidebar. Settings stays at the bottom left. Both light and dark modes offer blue, green and amber palettes.
 
 ![Clipplayer showing the coastal welcome screen and expanded navigation](./docs/images/player.png)
 
-## Download 0.5.0
+## Windows builds
+
+This source tree builds **0.6.0**. Follow the [build guide](./docs/build.md) to create the installer and portable ZIP in `dist/0.6.0/`. The public download links below point to 0.5.0.
 
 | Windows x64 | How to start |
 | --- | --- |
@@ -36,7 +38,8 @@ Both editions save notes in **Documents → Clipplayer**, outside the program fo
 - **Watch a series.** Drop in a file to list nearby episodes in numeric order. Clipplayer remembers the playlist and progress. **Tab** hides the sidebar. **Ctrl+,** opens settings.
 - **Correct a line.** Load external subtitles with **Ctrl+L**. Try local English transcription or Windows OCR if there is no text track. Automatic transcription and translation are off by default. [Recognition and translation](./docs/guide.en.md#recognition-and-translation)
 - **Edit outside the player.** Each note is a Markdown file. The SQLite search index can be rebuilt. [Storage and backups](./docs/guide.en.md#storage-and-backups)
-- **Watch together.** Open the same file on both PCs and share a private invitation. New marks are shared during the session. You choose which older notes to share. Personal notes stay local. [Sharing and chat](./docs/guide.en.md#watch-together)
+- **Make flashcards.** Select a term in a saved line and click **选词制卡**. Review the original dialogue and export Anki packages with optional stills, TSV, PNG or JPG from **闪卡**. [Flashcard guide](./docs/guide.en.md#vocabulary-flashcards)
+- **Watch together.** Open the same file on both PCs and share a private invitation. New notes are shared during the session. You choose which older notes to share. Personal notes stay local. [Sharing and chat](./docs/guide.en.md#watch-together)
 
 <br clear="all">
 

@@ -18,9 +18,12 @@ async function showPane(name) {
   if (view !== 'player' && !(await go('player'))) return
   if (full) await toggleFull()
   rail = true
-  tracks = false
-  pane = name
-  if (name !== 'chat') localStorage.setItem('pane', name)
+  tracks = name === 'tracks'
+  localStorage.setItem('trackPanel', tracks ? 'open' : 'closed')
+  if (!tracks) {
+    pane = name
+    if (name !== 'chat') localStorage.setItem('pane', name)
+  }
   renderRail()
   if (name === 'chat') $('#chatLog').scrollTop = $('#chatLog').scrollHeight
 }
@@ -40,14 +43,17 @@ function updatePanes() {
   $('#cuePanel').hidden = selected !== 'cues'
   $('#queuePanel').hidden = selected !== 'queue'
   $('#railbody').hidden = !tracks && selected !== 'notes'
-  $('#queueButton').classList.toggle('chosen', rail && selected === 'queue')
-  $('.toolbar [data-act=panel]').setAttribute(
-    'aria-expanded',
-    String(rail && !full),
+  $('#queueButton').classList.toggle(
+    'chosen',
+    rail && !full && selected === 'queue',
   )
-  $('.toolbar [data-act=tracks]').classList.toggle('chosen', tracks)
+  $('.toolbar [data-act=tracks]').classList.toggle(
+    'chosen',
+    rail && !full && tracks,
+  )
   if (rail && selected === 'cues') loadCues()
-  if (rail && selected === 'queue') renderQueue()
+  if (rail && !full && view === 'player' && selected === 'queue') renderQueue()
+  else suspendPreviews()
 }
 
 function setAutoFolder(enabled) {
@@ -73,6 +79,7 @@ function saveSession(state = p) {
     Number.isFinite(state.time)
   ) {
     positions.set(state.path, state.eof ? 0 : Math.max(0, state.time))
+    refreshPlayingRow(state.path)
   }
   const current = queue.includes(state.path) ? state.path : queue[0]
   lastSaved = performance.now()
@@ -145,47 +152,6 @@ async function openFiles(paths, append = false) {
     updateTransport()
   }
   if (files.length > 1 || append) await showPane('queue')
-}
-
-function renderQueue() {
-  const list = $('#videos')
-  const counts = new Map()
-  for (const path of queue) {
-    const name = basename(path)
-    counts.set(name, (counts.get(name) || 0) + 1)
-  }
-  const label = (path) => {
-    const name = basename(path)
-    if (counts.get(name) === 1) return esc(name)
-    return esc(name) + '<small>' + esc(path.slice(0, -name.length)) + '</small>'
-  }
-  list.innerHTML =
-    queue
-      .map(
-        (path, i) =>
-          '<div class="row filmRow' +
-          (p.path === path ? ' playing' : '') +
-          '">' +
-          '<button class="film" data-index="' +
-          i +
-          '" title="' +
-          esc(path) +
-          '"><span>' +
-          (p.path === path ? icon('play') : String(i + 1).padStart(2, '0')) +
-          '</span><span>' +
-          label(path) +
-          '</span></button>' +
-          '<button data-remove="' +
-          i +
-          '" title="从列表移除" aria-label="从列表移除 ' +
-          esc(basename(path)) +
-          '">' +
-          icon('x') +
-          '</button></div>',
-      )
-      .join('') || '<div class="empty">拖入视频，或点击下方「添加视频」</div>'
-  $('#clearQueue').disabled = !queue.length
-  list.querySelector('.playing')?.scrollIntoView({ block: 'nearest' })
 }
 
 function resetCues() {
@@ -284,23 +250,18 @@ function syncCue(force = false) {
   if (follow && active) active.scrollIntoView({ block: 'nearest' })
 }
 
-function setLight(light) {
-  document.body.classList.toggle('day', light)
-  const scheme = $('#scheme')
-  scheme.title = light ? '切换到深色模式' : '切换到浅色模式'
-  scheme.setAttribute('aria-label', scheme.title)
-  setIcon(scheme, light ? 'moon' : 'sun')
-  window.__TAURI__.window.getCurrentWindow().setTheme(light ? 'light' : 'dark')
-  localStorage.setItem('scheme', light ? 'day' : 'night')
-}
-
 function initRail() {
   $('#autoFolder').checked = localStorage.getItem('autoFolder') !== 'off'
   $('#autoFolder').onchange = (e) => setAutoFolder(e.target.checked)
   $('#advance').checked = localStorage.getItem('advance') !== 'off'
   $('#advance').onchange = (e) =>
     localStorage.setItem('advance', e.target.checked ? 'on' : 'off')
-  setLight(localStorage.getItem('scheme') === 'day')
+  initRailGrip()
+  initPlaylist()
+  setLight(
+    localStorage.getItem('scheme') === 'day',
+    localStorage.getItem('palette'),
+  )
   bind('#scheme', () => setLight(!document.body.classList.contains('day')))
   for (const b of $$('[data-pane]')) b.onclick = () => showPane(b.dataset.pane)
   bind('#queueButton', () =>
@@ -309,26 +270,6 @@ function initRail() {
       : showPane('queue'),
   )
   bind('#append', async () => openFiles(await invoke('choose_videos'), true))
-  bind('#clearQueue', () => {
-    queue = []
-    positions.clear()
-    updateTransport()
-    saveSession()
-    renderQueue()
-  })
-  bind('#videos', (e) => {
-    const b = e.target.closest('button')
-    if (!b) return
-    if (b.hasAttribute('data-remove')) {
-      queue.splice(+b.dataset.remove, 1)
-      updateTransport()
-      saveSession()
-      return renderQueue()
-    }
-    const path = queue[+b.dataset.index]
-    if (path === p.path && p.loaded) return action('toggle')
-    return open(path)
-  })
   bind('#sentences', (e) => {
     const b = e.target.closest('[data-cue]')
     if (b) return ctl('seek', cueTime(cues[b.dataset.cue]))
@@ -339,4 +280,106 @@ function initRail() {
     $('#follow').classList.toggle('chosen', follow)
     syncCue(true)
   })
+}
+
+const palettes = { coast: '海岸蓝', grove: '松林绿', amber: '琥珀橙' }
+
+function setLight(light, palette = document.body.dataset.palette) {
+  if (!Object.hasOwn(palettes, palette)) palette = 'coast'
+  const body = document.body
+  const scheme = $('#scheme')
+  const animate =
+    body.classList.contains('ready') &&
+    (body.classList.contains('day') !== light ||
+      body.dataset.palette !== palette) &&
+    matchMedia('(prefers-reduced-motion: no-preference)').matches
+  if (animate) {
+    body.classList.add('switching')
+    clearTimeout(setLight.end)
+    setLight.end = setTimeout(() => body.classList.remove('switching'), 380)
+    scheme.animate(
+      [
+        { transform: 'rotate(-100deg) scale(.65)', opacity: 0.3 },
+        { transform: 'rotate(0) scale(1)', opacity: 1 },
+      ],
+      { duration: 310, easing: 'ease-out' },
+    )
+  }
+  body.dataset.palette = palette
+  body.classList.toggle('day', light)
+  scheme.title = light ? '切换到深色模式' : '切换到浅色模式'
+  scheme.setAttribute('aria-label', scheme.title)
+  setIcon(scheme, light ? 'moon' : 'sun')
+  window.__TAURI__.window.getCurrentWindow().setTheme(light ? 'light' : 'dark')
+  localStorage.setItem('scheme', light ? 'day' : 'night')
+  localStorage.setItem('palette', palette)
+}
+const railMin = 292
+const railMax = () =>
+  Math.max(railMin, Math.min(720, $('#player').clientWidth - 432))
+const clampRail = (size) =>
+  Math.max(railMin, Math.min(railMax(), Math.round(size)))
+function setRailSize(size) {
+  $('#player').style.setProperty(
+    '--railWidth',
+    size ? Math.max(railMin, size) + 'px' : '',
+  )
+  updateRailBounds()
+}
+function updateRailBounds() {
+  const grip = $('#railGrip')
+  grip.setAttribute('aria-valuemin', railMin)
+  grip.setAttribute('aria-valuemax', railMax())
+  grip.setAttribute('aria-valuenow', clampRail($('#rail').offsetWidth))
+}
+let widthWrite = Promise.resolve()
+function rememberRail(size) {
+  const root = cfg.root
+  if (size === cfg.config.prefs.railWidth) return
+  cfg.config.prefs.railWidth = size
+  widthWrite = widthWrite
+    .then(() => invoke('set_rail_width', { root, width: size }))
+    .catch(async (error) => {
+      if (root !== cfg.root) return
+      const saved = (await invoke('info')).config.prefs.railWidth
+      cfg.config.prefs.railWidth = saved
+      setRailSize(saved)
+      toast('未能保存右栏宽度。' + error)
+    })
+}
+function resetRailSize() {
+  setRailSize(0)
+  rememberRail(0)
+}
+function initRailGrip() {
+  const grip = $('#railGrip')
+  let drag
+  grip.onpointerdown = (e) => {
+    if (e.button !== 0 || drag) return
+    grip.setPointerCapture(e.pointerId)
+    document.body.classList.add('sizing')
+    drag = { id: e.pointerId, x: e.clientX, width: $('#rail').offsetWidth }
+  }
+  grip.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return
+    drag.size = clampRail(drag.width + drag.x - e.clientX)
+    setRailSize(drag.size)
+  }
+  grip.onlostpointercapture = (e) => {
+    if (drag?.id !== e.pointerId) return
+    document.body.classList.remove('sizing')
+    if (drag.size && drag.size !== drag.width) rememberRail(drag.size)
+    drag = null
+  }
+  grip.ondblclick = resetRailSize
+  grip.onkeydown = (e) => {
+    const delta = { ArrowLeft: 12, ArrowRight: -12, Home: -720, End: 720 }[
+      e.key
+    ]
+    if (!delta) return
+    e.preventDefault()
+    const size = clampRail($('#rail').offsetWidth + delta)
+    setRailSize(size)
+    rememberRail(size)
+  }
 }

@@ -9,6 +9,7 @@
     <link href="room.css" rel="stylesheet" />
     <link href="player.css" rel="stylesheet" />
     <link href="settings.css" rel="stylesheet" />
+    <link href="studio.css" rel="stylesheet" />
   </head>
   <body>
     <nav id="sidebar" aria-label="主导航">
@@ -56,6 +57,9 @@
         </button>
         <button data-act="folder" title="打开笔记目录">
           <i data-i="folder"></i>
+        </button>
+        <button id="panelToggle" data-act="panel" aria-controls="rail">
+          <i data-i="panel-right-close"></i>
         </button>
       </div>
     </header>
@@ -113,9 +117,7 @@
             <button data-act="tracks" title="音轨与字幕">
               <i data-i="captions"></i>
             </button>
-            <button data-act="mark">
-              <i data-i="bookmark-plus"></i><span>打点</span>
-            </button>
+            <button data-act="mark" aria-label="创建笔记"><kbd>B</kbd></button>
             <div class="row volume">
               <button data-act="mute" aria-label="静音">
                 <i data-i="volume-2"></i>
@@ -132,133 +134,166 @@
             <button id="queueButton" title="播放列表">
               <i data-i="list-video"></i>
             </button>
-            <button data-act="panel" aria-controls="rail">
-              <i data-i="panel-right-close"></i>
-            </button>
             <button data-act="full"><i data-i="maximize"></i></button>
           </div>
         </div>
       </section>
-      <aside id="rail">
-        <div class="railhead row">
-          <button data-pane="cues">字幕轨</button>
-          <button data-pane="queue">播放列表</button>
-          <button data-pane="notes" id="notesTab">
-            笔记<span id="count">0</span>
-          </button>
-          <button data-pane="chat" id="chatTab">聊天<b hidden></b></button>
-          <span class="grow"></span>
-          <button data-act="panel" aria-label="收起右栏">
-            <i data-i="x"></i>
-          </button>
-        </div>
-        <section id="cuePanel" class="sidepage" hidden>
-          <div id="sentences" class="scroll"></div>
-          <div class="row sidefoot">
-            <button data-act="tracks" title="音轨与字幕">
-              <i data-i="captions"></i>选轨
+      <div id="railDock">
+        <div
+          id="railGrip"
+          role="separator"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-controls="rail"
+          aria-label="调整右栏宽度"
+          title="拖动调整右栏宽度，双击恢复自适应"
+        ></div>
+        <aside id="rail">
+          <div class="railhead row">
+            <button data-pane="cues">字幕轨</button>
+            <button data-pane="queue">播放列表</button>
+            <button data-pane="notes" id="notesTab">
+              笔记<span id="count">0</span>
             </button>
-            <button data-act="subtitle"><i data-i="plus"></i>加载字幕</button>
-            <span class="grow"></span
-            ><button id="follow" title="自动定位当前句">跟随</button>
+            <button data-pane="tracks" title="音轨与字幕">音轨与字幕</button>
+            <button data-pane="chat" id="chatTab">聊天<b hidden></b></button>
           </div>
-        </section>
-        <section id="queuePanel" class="sidepage" hidden>
-          <label class="row queueOption"
-            ><input
-              type="checkbox"
-              id="autoFolder"
-              checked
-            />单独打开视频时加入同文件夹视频</label
-          >
-          <div id="videos" class="scroll"></div>
-          <div class="row sidefoot">
-            <button id="append"><i data-i="plus"></i>添加视频</button>
-            <button id="clearQueue">清空</button>
-            <span class="grow"></span>
-            <label class="row"
-              ><input type="checkbox" id="advance" checked />连播</label
-            >
-          </div>
-        </section>
-        <div id="railbody"></div>
-        <section id="watchPanel" hidden>
-          <div id="roomSetup" class="stack scroll">
-            <div class="intro">
-              <div class="duetMark"><i data-i="users-round"></i></div>
-              <h2>双人共看</h2>
-              <p>双方各自打开同一份视频，<br />同步播放、打点和聊天。</p>
-            </div>
-            <div class="row network">
-              <button id="lan" class="current">局域网</button
-              ><button id="wan">异地连接</button>
-            </div>
-            <small id="networkHelp"></small>
-            <button id="createRoom" class="primary">
-              <i data-i="plus"></i>创建共看
-            </button>
-            <div class="divider">或使用邀请口令</div>
-            <textarea
-              id="roomCode"
-              spellcheck="false"
-              rows="2"
-              maxlength="4096"
-              placeholder="粘贴对方的邀请口令"
-            ></textarea>
-            <button id="joinRoom" class="secondary">加入共看</button>
-            <small class="roomPrivacy"
-              >连接后自动共享新打点、译文、词语、标签和共看笔记。历史笔记需手动分享，个人笔记始终留在本机。</small
-            >
-          </div>
-          <div id="roomLive" hidden>
-            <div class="row roomBar">
-              <div class="grow">
-                <h3 id="roomStatus"></h3>
-                <small id="netStatus"></small>
-              </div>
-              <button id="leaveRoom" class="secondary">退出</button>
-            </div>
-            <div id="invitation" class="stack scroll" hidden>
-              <div class="intro">
-                <div class="duetMark"><i data-i="users-round"></i></div>
-                <h2>邀请一位朋友</h2>
-                <p>请对方打开同一个视频，<br />在「一起看」里粘贴口令。</p>
-              </div>
-              <textarea
-                id="ticket"
-                readonly
-                rows="4"
-                spellcheck="false"
-              ></textarea>
-              <button id="copyRoom" class="primary">
-                <i data-i="copy"></i>复制邀请口令
+          <section id="cuePanel" class="sidepage" hidden>
+            <div id="sentences" class="scroll"></div>
+            <div class="row sidefoot">
+              <button data-act="tracks" title="音轨与字幕">
+                <i data-i="captions"></i>选轨
               </button>
-              <small
-                >口令包含连接地址，仅发给受邀者。15
-                分钟内有效，退出后失效。</small
+              <button data-act="subtitle"><i data-i="plus"></i>加载字幕</button>
+              <span class="grow"></span
+              ><button id="follow" title="自动定位当前句">跟随</button>
+            </div>
+          </section>
+          <section id="queuePanel" class="sidepage" hidden>
+            <div class="row queueOption">
+              <label
+                class="row grow"
+                title="单独打开视频时，自动加入同目录的视频"
+                ><input
+                  type="checkbox"
+                  id="autoFolder"
+                  checked
+                />同目录视频</label
+              >
+              <div
+                class="row"
+                id="queueModes"
+                role="group"
+                aria-label="播放列表视图"
+              >
+                <button data-mode="thumbs" title="缩略图" aria-label="缩略图">
+                  <i data-i="gallery-horizontal-end"></i>
+                </button>
+                <button
+                  data-mode="details"
+                  title="详细信息"
+                  aria-label="详细信息"
+                >
+                  <i data-i="list-video"></i>
+                </button>
+                <button
+                  data-mode="compact"
+                  title="紧凑列表"
+                  aria-label="紧凑列表"
+                >
+                  <i data-i="menu"></i>
+                </button>
+              </div>
+            </div>
+            <div id="videos" class="scroll"></div>
+            <div class="row sidefoot">
+              <button id="append"><i data-i="plus"></i>添加视频</button>
+              <button id="clearQueue">清空</button>
+              <span class="grow"></span>
+              <label class="row"
+                ><input type="checkbox" id="advance" checked />连播</label
               >
             </div>
-            <div id="conversation" hidden>
-              <div id="chatLog" role="log"></div>
-              <form id="composer">
-                <textarea
-                  maxlength="1000"
-                  rows="2"
-                  id="message"
-                  placeholder="聊聊这句台词…"
-                  aria-label="聊天消息"
-                ></textarea>
-                <div class="row">
-                  <small class="grow">Enter 发送 · Shift 换行</small
-                  ><button type="submit" class="primary" title="发送">
-                    <i data-i="send"></i>
-                  </button>
-                </div>
-              </form>
+          </section>
+          <div id="railbody"></div>
+          <section id="watchPanel" hidden>
+            <div id="roomSetup" class="stack scroll">
+              <div class="intro">
+                <div class="duetMark"><i data-i="users-round"></i></div>
+                <h2>双人共看</h2>
+                <p>双方各自打开同一份视频，<br />同步播放、创建笔记和聊天。</p>
+              </div>
+              <div class="row network">
+                <button id="lan" class="current">局域网</button
+                ><button id="wan">异地连接</button>
+              </div>
+              <small id="networkHelp"></small>
+              <button id="createRoom" class="primary">
+                <i data-i="plus"></i>创建共看
+              </button>
+              <div class="divider">或使用邀请口令</div>
+              <textarea
+                id="roomCode"
+                spellcheck="false"
+                rows="2"
+                maxlength="4096"
+                placeholder="粘贴对方的邀请口令"
+              ></textarea>
+              <button id="joinRoom" class="secondary">加入共看</button>
+              <small class="roomPrivacy"
+                >连接后自动共享新建的台词、译文、词语、标签和共看笔记。历史笔记需手动分享，个人笔记始终留在本机。</small
+              >
             </div>
-          </div>
-        </section>
-      </aside>
+            <div id="roomLive" hidden>
+              <div class="row roomBar">
+                <div class="grow">
+                  <h3 id="roomStatus"></h3>
+                  <small id="netStatus"></small>
+                </div>
+                <button id="leaveRoom" class="secondary">退出</button>
+              </div>
+              <div id="invitation" class="stack scroll" hidden>
+                <div class="intro">
+                  <div class="duetMark"><i data-i="users-round"></i></div>
+                  <h2>邀请一位朋友</h2>
+                  <p>请对方打开同一个视频，<br />在「一起看」里粘贴口令。</p>
+                </div>
+                <textarea
+                  id="ticket"
+                  readonly
+                  rows="4"
+                  spellcheck="false"
+                ></textarea>
+                <button id="copyRoom" class="primary">
+                  <i data-i="copy"></i>复制邀请口令
+                </button>
+                <small
+                  >口令包含连接地址，仅发给受邀者。15
+                  分钟内有效，退出后失效。</small
+                >
+              </div>
+              <div id="conversation" hidden>
+                <div id="chatLog" role="log"></div>
+                <form id="composer">
+                  <textarea
+                    maxlength="1000"
+                    rows="2"
+                    id="message"
+                    placeholder="聊聊这句台词…"
+                    aria-label="聊天消息"
+                  ></textarea>
+                  <div class="row">
+                    <small class="grow">Enter 发送 · Shift 换行</small
+                    ><button type="submit" class="primary" title="发送">
+                      <i data-i="send"></i>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
     </main>
     <main id="book" hidden></main>
     <main id="flashcards" hidden></main>
@@ -268,9 +303,12 @@
     <div id="toast" hidden role="status"></div>
     <script src="icons.js"></script>
     <script src="card.js"></script>
+    <script src="studio.js"></script>
     <script src="app.js"></script>
     <script src="rail.js"></script>
+    <script src="playlist.js"></script>
     <script src="menu.js"></script>
+    <script src="library.js"></script>
     <script src="room.js"></script>
     <script src="settings-pages.js"></script>
     <script src="settings.js"></script>

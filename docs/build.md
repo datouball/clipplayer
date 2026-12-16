@@ -1,6 +1,6 @@
 # 构建与测试 / Build and test
 
-播放器采用 Rust、Tauri 2、原生 libmpv 子窗口和本地 HTML/CSS/JavaScript。FFmpeg 在后台完成精确寻址截帧、音频切片及相邻字幕提取。设计记录见 [DESIGN.md](../DESIGN.md)。
+播放器采用 Rust、Tauri 2、原生 libmpv 子窗口和本地 HTML/CSS/JavaScript。Windows 还可选择本机的 DirectShow 组件。FFmpeg 在后台完成精确寻址截帧、音频切片及相邻字幕提取。设计记录见 [DESIGN.md](../DESIGN.md)。
 
 Windows 构建需要 Rust MSVC 工具链、Visual Studio C++ 构建工具、Windows SDK、PowerShell 7、支持 7z 的 tar、curl 和 PATH 中可用的 FFmpeg。前端资源已经随源代码提供，无需安装 Node 依赖。
 
@@ -25,7 +25,23 @@ $env:TEST_DUET_RELAY = "1"
 cargo test -- --include-ignored
 ```
 
-当前交付针对 Windows x64。macOS 的 NSView 嵌入代码尚未在 Mac 上构建、运行或打包，预期依赖 libmpv、FFmpeg 和 Tesseract。硬件解码和 HDR 映射由 libmpv、显卡和驱动共同决定。
+### Windows 界面回归测试 / Windows UI tests
+
+在可见的 Windows 桌面运行。脚本会打开两次播放器，使用临时笔记目录和独立的 WebView2 用户数据目录。测试期间请让播放器保持在前台，以便核对视频边缘的实际像素。测试会覆盖原生菜单、播放列表进度、全屏选轨与自动隐藏、拖动右栏和卡片图层、笔记导出和恢复、目录切换失败与重试、重启后的设置和播放进度。
+
+```powershell
+python -m venv .tools/ui-test
+.\.tools\ui-test\Scripts\python.exe -m pip install playwright pillow
+.\.tools\ui-test\Scripts\python.exe scripts/test-windows-ui.py .\dist\Clipplayer\clipplayer.exe
+# 本机已注册 64 位 LAV、madVR 和 DirectVobSub 时，还可以执行
+.\.tools\ui-test\Scripts\python.exe scripts/test-windows-ui.py .\dist\Clipplayer\clipplayer.exe --directshow
+```
+
+Use an extracted build with its bundled sample and playback libraries. The script launches Clipplayer twice in a temporary notebook and WebView2 profile. Keep its window unobstructed so the screenshot checks can read the video and all four screen edges. The optional `--directshow` checks require installed 64-bit LAV Filters, madVR and DirectVobSub. The test uses WebView2 directly and needs no Playwright browser download.
+
+当前交付针对 Windows x64。macOS 的 NSView 嵌入代码尚未在 Mac 上构建、运行或打包，预期依赖 libmpv、FFmpeg 和 Tesseract。默认内核的解码选项见 [mpv 硬件解码文档](https://mpv.io/manual/master/#options-hwdec)。
+
+Windows 的 DirectShow 模式由同一个可执行文件启动独立进程，播放控制经标准输入输出传递。主进程负责播放器界面和笔记，子进程按用户选择连接已注册的 64 位 [LAV Filters](https://github.com/Nevcairiel/LAVFilters)、系统 EVR 或 [madVR](https://www.madvr.com/)，可选 DirectVobSub。外部组件不参与打包。EVR 使用分层子窗口，`windows.manifest` 保留 Common Controls 并声明兼容的 Windows 版本。[EVR 显示接口](https://learn.microsoft.com/en-us/windows/win32/medfound/using-the-video-display-controls)和 [LAV 解码器状态接口](https://github.com/Nevcairiel/LAVFilters/blob/master/include/LAVVideoSettings.h)供开发时查阅。
 
 ## 第三方组件
 

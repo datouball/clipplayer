@@ -5,12 +5,18 @@ let settingsPage = 'general',
   settingsDirty = false,
   applying = false,
   recording = false
-const localDefaults = { autoFolder: true, advance: true, scheme: 'night' }
+const localDefaults = {
+  autoFolder: true,
+  advance: true,
+  scheme: 'night',
+  palette: 'coast',
+}
 const currentSettings = () => ({
   ...structuredClone(cfg.config),
   local: {
     autoFolder: $('#autoFolder').checked,
     advance: $('#advance').checked,
+    palette: document.body.dataset.palette || 'coast',
     scheme: document.body.classList.contains('day') ? 'day' : 'night',
   },
 })
@@ -19,7 +25,10 @@ const prefMap = (c, k) =>
 function settingsChanged() {
   settingsDirty = true
   $('#apply').disabled = false
-  $('#pending').textContent = '尚未应用'
+  $('#pending').textContent =
+    $('#vaultPath').value.trim() === cfg.root
+      ? '尚未应用'
+      : '切换后，笔记本设置将保存到原目录。'
 }
 function cancelKey() {
   if (assigned) assigned.el.textContent = assigned.map[assigned.key]
@@ -35,6 +44,21 @@ function discardSettings() {
 function previewSettings(c) {
   const a = c.prefs,
     m = c.mpv
+  const samples = $('#palettePreview')
+  samples.innerHTML = Object.entries(palettes)
+    .map(
+      ([key, name]) =>
+        '<button type="button" data-palette="' +
+        key +
+        '" class="schemeSample ' +
+        (c.local.scheme === 'day' ? 'day' : '') +
+        '" aria-pressed="' +
+        (c.local.palette === key) +
+        '"><i></i>' +
+        name +
+        '</button>',
+    )
+    .join('')
   const box = $('#subPreview'),
     line = box.querySelector('span')
   const color = (k) =>
@@ -104,6 +128,24 @@ async function settings() {
     .join('')}</div>
   <footer class="row"><small class="grow" id="pending"></small><button id="cancelSettings">取消</button><button class="secondary" id="apply" disabled>应用</button><button class="primary" id="okSettings">确定</button></footer></div>`
   settingsDirty = false
+  const vaultPath = $('#vaultPath')
+  const vaultError = $('#vaultError')
+  const changePath = () => vaultPath.value.trim() !== cfg.root
+  function pathError(error) {
+    vaultError.hidden = !error
+    vaultError.textContent = error || ''
+    if (!error) return vaultPath.removeAttribute('aria-invalid')
+    $('#pending').textContent = '未切换目录，修改尚未保存'
+    vaultPath.setAttribute('aria-invalid', 'true')
+    search.value = ''
+    searchPages()
+    show('library')
+    vaultPath.focus()
+  }
+  vaultPath.oninput = () => {
+    pathError(null)
+    settingsChanged()
+  }
   const field = (k) => root.querySelector(`[data-pref="${k}"]`)
   const section = (key) => root.querySelector(`[data-section="${key}"]`)
   field('sub-font').setAttribute('list', 'systemFonts')
@@ -215,6 +257,20 @@ async function settings() {
     }
   }
   function mode() {
+    if (engine.system) {
+      const ds = c.prefs.playbackEngine !== 'mpv'
+      const hasLav =
+        engine.system.video && engine.system.audio && engine.system.splitter
+      for (const option of field('playbackEngine').options) {
+        option.disabled =
+          option.value !== 'mpv' &&
+          (!hasLav || (option.value === 'madvr' && !engine.system.madvr))
+      }
+      $('#mpvOptions').hidden = ds
+      field('lavHwdec').disabled = !ds
+      field('directVobSub').disabled = !ds || !engine.system.vobsub
+    }
+    field('aspect_ratio').disabled = c.template.startsWith('card-')
     $('#localOpts').hidden = c.asr_mode !== 'local'
     $('#cloudOpts').hidden = c.asr_mode === 'local'
     field('screenshot-jpeg-quality').disabled =
@@ -261,6 +317,11 @@ async function settings() {
       update(k, prefMap(defaults, k)[k])
     }
     if (settingsPage === 'style') update('alignment', defaults.prefs.alignment)
+    if (settingsPage === 'library') {
+      vaultPath.value = cfg.root
+      pathError(null)
+      settingsChanged()
+    }
     if (settingsPage === 'keys') {
       c.keys = structuredClone(defaults.keys)
       for (const el of $$('[data-key]')) el.textContent = c.keys[el.dataset.key]
@@ -273,6 +334,10 @@ async function settings() {
     const el = e.target.closest('button')
     if (!el) return
     const d = el.dataset
+    if (d.palette) {
+      update('palette', d.palette)
+      previewSettings(c)
+    }
     if (d.page) show(d.page, false)
     if (d.jump) {
       search.value = ''
@@ -300,6 +365,18 @@ async function settings() {
     cancelKey()
     if (applying) return false
     if (!settingsDirty) return true
+    if (!vaultPath.value.trim()) {
+      pathError('请填写笔记目录，或点击「浏览」选择文件夹。')
+      return false
+    }
+    if (
+      changePath() &&
+      duet.phase !== 'idle' &&
+      !confirm('切换笔记目录将结束当前共看。继续切换？')
+    )
+      return false
+    const width = field('railWidth')
+    if (+width.value > 0 && +width.value < railMin) update('railWidth', railMin)
     const invalid = $$('#settings input').find((el) => !el.checkValidity())
     if (invalid) {
       search.value = ''
@@ -311,26 +388,67 @@ async function settings() {
       return false
     }
     applying = root.inert = true
+    const switched = changePath()
     try {
       const { local, ...config } = c
-      await invoke('configure', { config })
-      cfg.config = structuredClone(config)
+      await widthWrite
+      const changed = JSON.stringify(config) !== JSON.stringify(cfg.config)
+      if (switched) {
+        try {
+          await invoke('switch_vault', {
+            path: vaultPath.value.trim(),
+            config: changed ? config : null,
+          })
+        } catch (error) {
+          root.inert = false
+          pathError(String(error))
+          return false
+        }
+        cfg = await invoke('info')
+        current = null
+        all = clips = []
+        filter = { text: '', path: '', tag: '', filter: '' }
+      } else if (changed) {
+        await invoke('configure', { config })
+        cfg.config = structuredClone(config)
+      }
       setAutoFolder(local.autoFolder)
       $('#advance').checked = local.advance
       localStorage.setItem('advance', local.advance ? 'on' : 'off')
-      setLight(local.scheme === 'day')
+      setLight(local.scheme === 'day', local.palette)
       await applyInterface()
       titles()
+      if (switched) {
+        await refreshRail()
+        await settings()
+        toast(
+          cfg.skipped.length
+            ? '已切换目录，有 ' + cfg.skipped.length + ' 份文件无法索引'
+            : '已切换笔记目录',
+        )
+      }
       settingsDirty = false
       $('#apply').disabled = true
       $('#pending').textContent = '已应用'
       return true
+    } catch (error) {
+      toast(error, 5200)
+      return false
     } finally {
       applying = root.inert = false
     }
   }
   bind('#resetPage', reset)
   bind('#apply', apply)
+  if ($('#reloadOutput'))
+    bind('#reloadOutput', async () => {
+      if (duet.phase !== 'idle' && !confirm('重新打开影片会结束共看。继续？'))
+        return
+      if (!(await apply())) return
+      const { path, time } = p
+      if (duet.phase !== 'idle') await invoke('room_leave')
+      await open(path, time, true)
+    })
   bind('#cancelSettings', () => {
     if (!applying) {
       settingsDirty = false
@@ -367,16 +485,12 @@ async function settings() {
   bind('#modelFile', () => pick('model', 'whisper_model'))
   bind('#openRoot', () => invoke('folder'))
   bind('#reindex', reindex)
+  bind('#deletedNotes', showTrash)
   bind('#changeRoot', async () => {
-    if (settingsDirty) return toast('请先应用设置或取消本次修改，再切换目录')
-    if (await invoke('choose', { kind: 'vault' })) {
-      cfg = await invoke('info')
-      current = null
-      filter = { text: '', path: '', tag: '', filter: '' }
-      titles()
-      await applyInterface()
-      await settings()
-      toast('已切换笔记本')
+    const path = await invoke('choose', { kind: 'vault' })
+    if (path && vaultPath.isConnected) {
+      vaultPath.value = path
+      vaultPath.oninput()
     }
   })
   bind('#openDVD', async () => {
@@ -463,10 +577,7 @@ async function settings() {
 async function applyInterface() {
   const a = cfg.config.prefs
   document.body.classList.toggle('keepHeader', a.compactHeader === false)
-  $('#rail').style.setProperty(
-    '--railWidth',
-    a.railWidth ? Math.max(292, a.railWidth) + 'px' : '',
-  )
+  setRailSize(a.railWidth)
   $('#player').style.setProperty('--cueSize', a.cueSize + 'px')
   $('#welcome').className = a.logo
   $('.hero h1').textContent = a.logoText || '从一句台词开始'
@@ -477,11 +588,18 @@ let deckTimer
 function revealDeck() {
   clearTimeout(deckTimer)
   document.body.classList.remove('deckHidden')
-  if (full && cfg.config.prefs.hideDeck)
-    deckTimer = setTimeout(() => {
-      if (!p.pause && p.loaded && !dragging && !$('.deck').matches(':hover'))
-        document.body.classList.add('deckHidden')
-    }, 2000)
+  if (!full || !cfg.config.prefs.hideDeck) return
+  const hide = () => {
+    if (!full) return
+    if (dragging || $('.deck').matches(':active')) {
+      deckTimer = setTimeout(hide, 350)
+    } else if (p.loaded) {
+      document.body.classList.add('deckHidden')
+    } else {
+      deckTimer = setTimeout(hide, 1000)
+    }
+  }
+  deckTimer = setTimeout(hide, 2100)
 }
 async function initInput() {
   bind('#stopRecording', () => invoke('stop_capture'))
@@ -519,5 +637,27 @@ async function initInput() {
       ),
     )
   }
-  $('.deck').addEventListener('mouseleave', revealDeck)
+  for (const type of ['pointermove', 'pointerdown', 'pointerup', 'wheel'])
+    document.addEventListener(
+      type,
+      () => {
+        if (full) revealDeck()
+      },
+      { passive: true },
+    )
+  window.addEventListener('keydown', (e) => {
+    if (
+      full &&
+      [
+        ' ',
+        'ArrowLeft',
+        'ArrowRight',
+        'ArrowUp',
+        'ArrowDown',
+        'm',
+        'M',
+      ].includes(e.key)
+    )
+      revealDeck()
+  })
 }

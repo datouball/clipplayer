@@ -322,7 +322,42 @@ async function loadFlashcards(id) {
     })
     count()
   }
-  source.onclick = () => go('book', active.id)
+  source.onclick = () => openNote('book', active.id)
+  root.oncontextmenu = (e) => {
+    if (e.target.closest('select,input[type=search]')) return
+    e.preventDefault()
+    const row = e.target.closest('#flashList .row')
+    const card = row ? visible[[...list.children].indexOf(row)] : active
+    return contextMenu([
+      ...(card
+        ? [
+            choice(front ? '查看背面' : '查看正面', () => {
+              active = card
+              flip.click()
+            }),
+            choice('复制词语', () => copyText(card.term)),
+            choice('复制例句', () => copyText(exampleOf(card))),
+            choice('查看原笔记', () => openNote('book', card.id)),
+            choice('前往卡片工作台', () => openNote('studio', card.id)),
+            choice(
+              selected.has(card) ? '取消勾选这张闪卡' : '勾选这张闪卡',
+              () => {
+                const i = visible.indexOf(card)
+                if (i >= 0) list.children[i].querySelector('input').click()
+              },
+            ),
+            null,
+          ]
+        : []),
+      choice(
+        check.checked ? '取消全选' : '全选当前结果',
+        () => check.click(),
+        !check.disabled,
+      ),
+      choice('导出所选闪卡', () => output.click(), !output.disabled),
+      choice('打开导出目录', () => $('#flashFolder').click()),
+    ])
+  }
   flip.onclick = () => {
     front = !front
     list.classList.toggle('hideMeanings', front)
