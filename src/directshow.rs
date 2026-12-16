@@ -199,7 +199,18 @@ impl Client {
                 self.state = value?;
                 Ok(())
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => Err("DirectShow 滤镜进程已退出".into()),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                let code = self
+                    .child
+                    .try_wait()
+                    .ok()
+                    .flatten()
+                    .and_then(|status| status.code());
+                Err(code.map_or_else(
+                    || "DirectShow 滤镜进程已退出".to_owned(),
+                    |c| format!("DirectShow 滤镜进程已退出 ({c:#x})"),
+                ))
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 let _ = self.child.kill();
                 Err("DirectShow 滤镜响应超时".into())

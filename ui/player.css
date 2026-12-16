@@ -238,9 +238,9 @@ body.sizing * {
   font:
     700 14px/19px 'Segoe UI',
     sans-serif;
-  color: var(--accent);
-  background: var(--selected);
-  border: 1px solid color-mix(in srgb, var(--accent) 52%, transparent);
+  color: white;
+  background: #ffffff18;
+  border: 1px solid #ffffff70;
   border-radius: 5px;
   min-width: 23px;
   max-width: 86px;
@@ -250,7 +250,47 @@ body.sizing * {
   padding: 0 4px;
 }
 #player .toolbar [data-act='mark'] {
-  padding-block: 3px;
+  padding: 5px 10px;
+  margin-inline: 5px;
+  font-weight: 600;
+  background: #0765d4;
+  color: white;
+  box-shadow:
+    inset 0 1px 0 #ffffff30,
+    0 2px 5px #00367630;
+}
+#player .toolbar [data-act='mark']:hover {
+  background: #0756b7;
+  color: white;
+}
+#player .toolbar [data-act='mark']:active {
+  background: #06468e;
+}
+/* Keep the action named even with the navigation and study pane both open.
+   Longer custom shortcuts remain available in the button tooltip. */
+@container (max-width: 855px) {
+  .toolbar [data-act='mark'] .longKey {
+    display: none;
+  }
+}
+@container (max-width: 790px) {
+  .toolbar [data-act='mark'] svg {
+    display: none;
+  }
+}
+@container (max-width: 720px) {
+  #player .toolbar [data-act='mark'] {
+    padding-inline: 5px;
+    margin-inline: 2px;
+  }
+  .volume #vol {
+    width: clamp(46px, 100cqi - 612px, 74px);
+  }
+}
+@container (max-width: 620px) {
+  .volume #vol {
+    display: none;
+  }
 }
 .full .deck {
   overflow: hidden;
@@ -485,7 +525,7 @@ body:has(#player:not([hidden])) #toast {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-@container (max-width: 740px) {
+@container (max-width: 765px) {
   #player .toolbar button {
     padding-inline: 6px;
   }
@@ -500,7 +540,7 @@ body:has(#player:not([hidden])) #toast {
     margin-right: 4px;
   }
 }
-@container (max-width: 630px) {
+@container (max-width: 670px) {
   #player .toolbar button {
     padding-inline: 4px;
   }
@@ -508,7 +548,7 @@ body:has(#player:not([hidden])) #toast {
     width: 46px;
   }
 }
-@container (max-width: 545px) {
+@container (max-width: 565px) {
   .toolbar {
     flex-wrap: wrap;
     justify-content: center;

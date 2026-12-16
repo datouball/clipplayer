@@ -1,5 +1,12 @@
 'use strict'
 
+async function jumpToNote(note) {
+  if (!(await flush())) return
+  const path = await invoke('note_target', { id: note.id })
+  if (!path) return libraryHealth(note)
+  return open(path, note.timestamp_ms / 1000, true)
+}
+
 async function openNote(page, id) {
   filter = { text: '', path: '', tag: '', filter: '' }
   return go(page, id)
@@ -21,9 +28,7 @@ function noteMenu(note, book) {
     entries.push(
       choice('编辑笔记', () => openNote('book', id)),
       choice('前往卡片工作台', () => openNote('studio', id)),
-      choice('回到影片　' + note.timestamp_display, () =>
-        open(note.media_path, note.timestamp_ms / 1000, true),
-      ),
+      choice('回到影片　' + note.timestamp_display, () => jumpToNote(note)),
       choice('复制原句', () => copyText(active().quote), !!active().quote),
       choice(active().favorite ? '取消收藏' : '收藏', () =>
         saved(async (n) => {
@@ -43,6 +48,8 @@ function noteMenu(note, book) {
         ],
       },
       choice('在文件夹中显示', () => invoke('reveal_note', { id })),
+      choice('更改保存位置…', () => saved((n) => moveNoteDialog(n))),
+      choice('重新定位原片…', () => saved((n) => libraryHealth(n))),
       choice(
         duet.ids.has(id) ? '共看同步中，退出后可删除' : '删除到回收站',
         () =>

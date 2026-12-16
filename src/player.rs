@@ -36,6 +36,7 @@ pub struct Player {
     pub failure: String,
     pub tracks: Vec<Value>,
     pub notice: String,
+    pub study: crate::subtitles::Study,
     #[cfg(windows)]
     pub directshow: Option<Session>,
     #[cfg(windows)]
@@ -104,6 +105,7 @@ impl Player {
                 sub_delay: 0.,
                 tracks: vec![],
                 notice: String::new(),
+                study: Default::default(),
                 #[cfg(windows)]
                 directshow: None,
                 #[cfg(windows)]
@@ -147,7 +149,12 @@ impl Player {
         if let Some(value) = self.directshow.as_ref().and_then(|ds| ds.prop(k)) {
             return value;
         }
-        self.mpv_prop(k)
+        let value = self.mpv_prop(k);
+        if k == "sid" {
+            self.original_sid(value)
+        } else {
+            value
+        }
     }
     pub fn mpv_prop(&self, k: &str) -> String {
         unsafe {
@@ -195,7 +202,7 @@ impl Player {
         self.tracks=(0..self.num("track-list/count") as i32).map(|i|{
             let read=|name:&str|self.prop(&format!("track-list/{i}/{name}"));
             json!({"id":read("id"),"kind":read("type"),"title":read("title"),"lang":read("lang"),"codec":read("codec"),"external":read("external-filename")})
-        }).collect()
+        }).filter(|t| t["kind"]!="sub" || !self.is_study_track(t["id"].as_str().unwrap_or_default())).collect()
     }
     pub fn status(&mut self) -> Value {
         #[cfg(windows)]
@@ -250,6 +257,7 @@ impl Player {
             return Err("找不到视频文件".into());
         }
         self.notice.clear();
+        self.reset_study();
         #[cfg(windows)]
         {
             self.close_directshow();
@@ -325,6 +333,21 @@ impl Player {
         self.put("ab-loop-a", "no")
     }
     pub fn action(&mut self, op: &str, value: &str) -> Result<()> {
+        // Selecting the main track again should reveal it without discarding
+        // the paired timeline. The UI reloads cues only if the ID changes.
+        if op == "sid"
+            && self.study.sid == value
+            && !self.study.lines.is_empty()
+            && self.prop("sid") == value
+        {
+            if self.prop("sub-visibility") != "yes" {
+                return self.action("sub", "");
+            }
+            return Ok(());
+        }
+        if matches!(op, "subtitle" | "sid") {
+            self.reset_study()
+        }
         #[cfg(windows)]
         if let Some(ds) = &self.directshow {
             ds.action(op, value)?;
@@ -431,15 +454,19 @@ pub mod platform {
     ) -> LRESULT {
         let window = data as *mut WebviewWindow;
         if msg == WM_MOUSEMOVE {
-            // Avoid emitting an IPC message for every high-frequency mouse sample.
+            // Windows can resend WM_MOUSEMOVE after a layout change even if the
+            // pointer is stationary. Only real motion should reset the idle timer.
             thread_local! {
-                static LAST_MOVE: std::cell::Cell<Option<std::time::Instant>>=const{std::cell::Cell::new(None)};
+                static LAST_MOVE: std::cell::Cell<Option<(usize, LPARAM, std::time::Instant)>> =
+                    const { std::cell::Cell::new(None) };
             }
             let skip = LAST_MOVE.with(|last| {
-                if last.get().is_some_and(|t| t.elapsed().as_millis() < 50) {
+                if last.get().is_some_and(|(window, position, t)| {
+                    window == hwnd as usize && (position == lp || t.elapsed().as_millis() < 50)
+                }) {
                     return true;
                 }
-                last.set(Some(std::time::Instant::now()));
+                last.set(Some((hwnd as usize, lp, std::time::Instant::now())));
                 false
             });
             if skip {

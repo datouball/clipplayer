@@ -618,6 +618,43 @@ impl Graph {
             }
             "aid" => self.track("audio", value)?,
             "sid" => self.track("sub", value)?,
+            "study-sub" => {
+                // DirectVobSub can still be rendering a queued sample while
+                // paused. Release it before swapping the ASS source, then
+                // restore both playback position and pause state.
+                let at = self.time()?;
+                let pause = self.start.paused;
+                let sub = self
+                    .subtitles
+                    .as_ref()
+                    .ok_or("画面双语字幕需要 DirectVobSub 或 libmpv，右栏仍可学习")?;
+                unsafe {
+                    self.control.Stop().map_err(err)?;
+                }
+                let change = (|| -> Result<()> {
+                    if value.is_empty() {
+                        if let Some(t) = self
+                            .tracks
+                            .iter()
+                            .find(|t| t.kind == "sub" && t.id == self.sid)
+                        {
+                            if t.external.is_empty() {
+                                sub.embedded()?
+                            } else {
+                                sub.external(&t.external)?
+                            }
+                        }
+                    } else {
+                        sub.external(value)?;
+                    }
+                    sub.delay(self.start.delay)?;
+                    sub.visible(self.start.visible)?;
+                    Ok(())
+                })();
+                self.seek_to(at)?;
+                self.pause(pause)?;
+                change?;
+            }
             "sub" => {
                 let sub = self
                     .subtitles

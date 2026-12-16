@@ -41,7 +41,7 @@ const keyNames = {
   toggle: '播放 / 暂停',
   prevVideo: '上一集',
   nextVideo: '下一集',
-  mark: '创建笔记',
+  mark: '收藏台词',
   skipBack: '快退 5 秒',
   skipAhead: '快进 5 秒',
   back: '上一帧',
@@ -111,7 +111,9 @@ function setNavigation(expanded) {
 }
 function titles() {
   const markKey = cfg.config.keys.mark || 'B'
-  $('[data-act=mark] kbd').textContent = markKey
+  const keycap = $('[data-act=mark] kbd')
+  keycap.textContent = markKey
+  keycap.classList.toggle('longKey', markKey.length > 2)
   keyNames.skipBack = '快退 ' + cfg.config.prefs.skip + ' 秒'
   keyNames.skipAhead = '快进 ' + cfg.config.prefs.skip + ' 秒'
   $('[data-go=settings]').title = '设置  ' + cfg.config.keys.settings
@@ -171,6 +173,7 @@ function renderPlayer() {
     !rail && p.loaded && view === 'player',
   )
   syncCue()
+  updateStudyVisibility()
   position()
 }
 async function poll() {
@@ -190,7 +193,8 @@ async function poll() {
       s.tracks.length !== p.tracks.length
     if (s.error && s.error !== p.error) toast(s.error)
     if (s.notice && s.notice !== p.notice) toast(s.notice, 6500)
-    const ended = s.loaded && s.eof && !p.eof && p.loaded && !s.error
+    const ended =
+      s.loaded && s.eof && !p.eof && p.loaded && !s.error && replayEnd === null
     const delayChanged = p.delay !== s.delay
     const checkpoint =
       !p.loaded ||
@@ -198,7 +202,12 @@ async function poll() {
       s.eof !== p.eof ||
       Math.abs(p.time - s.time) > 1 ||
       (s.time !== p.time && performance.now() - lastSaved >= 1000)
+    trackViewing(p, s)
     p = s
+    if (replayEnd !== null && (p.time >= replayEnd || p.eof)) {
+      replayEnd = null
+      if (!p.pause) await invoke('control', { op: 'pause', value: '' })
+    }
     if (p.loaded && checkpoint && queue.length) saveSession()
     if (delayChanged) {
       updateCueTimes()
@@ -214,13 +223,37 @@ async function poll() {
   }
 }
 async function ctl(op, value = '') {
+  if (
+    [
+      'toggle',
+      'pause',
+      'seek',
+      'skip',
+      'repeat',
+      'previous',
+      'next',
+      'back',
+      'forward',
+      'sid',
+      'delay',
+    ].includes(op)
+  )
+    replayEnd = null
+  if (
+    ['seek', 'skip', 'repeat', 'previous', 'next', 'back', 'forward'].includes(
+      op,
+    )
+  )
+    skipViewSample = true
   await invoke('control', { op, value: String(value) })
   await poll()
 }
 async function open(path, time, paused = false, playlist) {
   if (!path) return
+  if (/\.md$/i.test(path)) return openMarkdown(path)
   if (subtitleFile.test(path)) {
     if (!p.loaded) return toast('请先打开视频')
+    if (!pendingPair?.manual) pendingPair = null
     await ctl('subtitle', path)
     toast('已加入字幕')
     return
@@ -233,11 +266,19 @@ async function open(path, time, paused = false, playlist) {
     return
   }
   if (duet.phase !== 'idle' && path === p.path) return
-  if (p.loaded) saveSession()
+  if (p.loaded) {
+    saveSession()
+    await flushStudy()
+  }
   await invoke('play', { path, time, paused })
+  hideCapture()
   if (playlist) queue = playlist
   else if (!queue.includes(path)) queue.push(path)
   resetCues()
+  pendingPair =
+    path === cfg.sample && cfg.sampleChinese
+      ? { path: cfg.sampleChinese }
+      : null
   p = {
     ...p,
     path,
@@ -254,6 +295,7 @@ async function open(path, time, paused = false, playlist) {
   updateTransport()
   saveSession()
   renderPlayer()
+  await associateVideo(path)
   await refreshRail()
   await poll()
 }
@@ -328,22 +370,23 @@ async function action(op) {
       if (op === 'sub') toast(p.visible ? '字幕已显示' : '字幕已隐藏', 1400)
   }
 }
-async function makeNote(cue = null) {
-  const n = await invoke('mark', { cue })
-  toast(
-    '已创建笔记  ' + n.timestamp_display + '  ·  ' + (n.quote || '待补充原句'),
-    2200,
-  )
-  await refreshRail()
-}
 async function refreshRail() {
   const path = p.path
+  const token = ++refreshVersion
   const data = path ? await invoke('list', { query: { path } }) : []
-  if (p.path === path) {
-    clips = data
+  if (p.path === path && token === refreshVersion) {
+    clips =
+      pMedia?.path === path
+        ? data.filter(
+            (n) => !n.media_fingerprint || n.media_fingerprint === pMedia.hash,
+          )
+        : data
+    for (const n of clips) for (const term of termList(n)) studyTerms.add(term)
+    syncCapture()
     renderRail()
   }
 }
+let refreshVersion = 0
 function renderRail() {
   const visible = rail && !full
   $('#railDock').classList.toggle('closed', !rail)
@@ -387,7 +430,10 @@ function renderRail() {
       '<button class="secondary grow" data-delay="0.1">延后 0.1 秒</button></div>' +
       '<button id="loadsub" class="secondary">' +
       icon('plus') +
-      '加载外挂字幕</button></div>'
+      '加载外挂字幕</button><button class="secondary" id="languageTracks">' +
+      icon('languages') +
+      '双语显示与第二字幕</button></div>'
+    bind('#languageTracks', () => showPane('cues'))
     bind('#closeTracks', () => showPane(pane))
     bind('#loadsub', () => action('subtitle'))
     for (const b of $$('[data-delay]'))
@@ -564,10 +610,13 @@ async function go(page, id) {
   if (!(await flush())) return false
   assigned = null
   if (view === 'player' && page !== 'player') {
+    closeLookup(false)
+    hideCapture()
     if (full) await toggleFull()
     if (p.loaded && (!p.pause || duet.phase === 'connected')) await ctl('pause')
   }
   $('#listen')?.pause()
+  stopReview()
   if (view === 'studio') studio.observer?.disconnect()
   view = page
   document.body.classList.toggle(
@@ -590,9 +639,11 @@ async function go(page, id) {
   position()
   if (page === 'book') await loadBook(id || current?.id)
   else if (page === 'flashcards') await loadFlashcards(id || current?.id)
+  else if (page === 'reports') await loadReports(id)
   else if (page === 'studio') await studio(id || current?.id)
   else if (page === 'settings') await settings()
   else {
+    await loadTerms()
     await poll()
     await refreshRail()
   }
@@ -627,6 +678,7 @@ async function init() {
   }
   $('#vol').onchange = (e) => e.target.blur()
   initRail()
+  initStudy()
   await applyInterface()
   await initInput()
   await initMenus()
@@ -634,6 +686,7 @@ async function init() {
   await listen('notice', (e) => toast(e.payload, 5000))
   await listen('changed', (e) => changed(e.payload))
   await initRoom()
+  await loadTerms()
   await window.__TAURI__.window
     .getCurrentWindow()
     .onCloseRequested(async (event) => {
@@ -647,6 +700,7 @@ async function init() {
         return event.preventDefault()
       if (!(await flush())) event.preventDefault()
       else {
+        await flushStudy()
         if (p.loaded) saveSession(await invoke('status'))
         if (duet.phase !== 'idle') await invoke('room_leave')
       }

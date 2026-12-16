@@ -1,4 +1,6 @@
 pub mod library;
+pub mod locations;
+pub mod progress;
 pub mod templates;
 use crate::{err, player::Player, Result};
 use chrono::Local;
@@ -66,6 +68,9 @@ pub struct Meta {
     pub created_at: String,
     pub media_title: String,
     pub media_path: String,
+    pub media_bytes: u64,
+    pub media_duration_ms: u64,
+    pub media_fingerprint: String,
     pub timestamp_ms: u64,
     pub timestamp_display: String,
     pub source_method: String,
@@ -76,12 +81,21 @@ pub struct Meta {
     pub shared_comment: String,
     pub frame_image: String,
     pub audio_clip: String,
+    pub context_clip: String,
+    pub audio_start_ms: Option<u64>,
+    pub audio_end_ms: Option<u64>,
     pub frame_ms: Option<u64>,
     pub fps: f64,
     pub audio_track: String,
     pub subtitle_track: String,
     pub audio_index: usize,
     pub subtitle_file: String,
+    pub subtitle_raw: String,
+    pub subtitle_delay_ms: i64,
+    pub secondary_file: String,
+    pub secondary_delay_ms: i64,
+    pub sentence_start_ms: Option<u64>,
+    pub sentence_end_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle_ms: Option<u64>,
     pub card_options: Value,
@@ -100,6 +114,14 @@ pub struct Note {
     pub vocab: String,
     pub personal: String,
     pub rev: String,
+}
+impl Meta {
+    pub fn identify(&mut self) {
+        if let Ok(hash) = crate::room::fingerprint(&self.media_path) {
+            self.media_bytes = fs::metadata(&self.media_path).map_or(0, |m| m.len());
+            self.media_fingerprint = blake3::Hash::from(hash).to_hex().to_string();
+        }
+    }
 }
 pub fn time(ms: u64) -> String {
     let s = ms / 1000;
@@ -151,12 +173,48 @@ pub struct CueSelection {
 }
 
 impl Note {
+    pub fn apply_line(&mut self, line: &crate::subtitles::Line, explicit: bool) -> Result<()> {
+        let m = &mut self.meta;
+        let start = line.start.saturating_add_signed(m.subtitle_delay_ms);
+        let mut end = line.end.saturating_add_signed(m.subtitle_delay_ms);
+        if m.media_duration_ms > 0 {
+            end = end.min(m.media_duration_ms)
+        }
+        if end <= start {
+            return Err("字幕时间超出视频时长，请调整字幕时间".into());
+        }
+        m.subtitle_ms = Some(line.start);
+        m.subtitle_raw = line.text.clone();
+        m.sentence_start_ms = Some(start);
+        m.sentence_end_ms = Some(end);
+        if explicit || m.timestamp_ms < start {
+            m.timestamp_ms = start;
+        } else if m.timestamp_ms >= end {
+            // A late keypress should keep a still from the spoken line.
+            m.timestamp_ms = end.saturating_sub(200).max(start);
+        }
+        m.frame_ms = Some(m.timestamp_ms);
+        m.timestamp_display = time(m.timestamp_ms);
+        m.source_method = "soft_sub".into();
+        self.quote = if line.en.is_empty() {
+            line.zh.clone()
+        } else {
+            line.en.clone()
+        };
+        self.translation = if line.en.is_empty() {
+            String::new()
+        } else {
+            line.zh.clone()
+        };
+        Ok(())
+    }
     pub fn capture(p: &Player, c: &Config, cue: Option<CueSelection>) -> Result<Self> {
         if !p.loaded {
             return Err("请先打开视频".into());
         }
         let sid = p.prop("sid");
         let delay = (p.num("sub-delay") * 1000.).round() as i64;
+        let explicit = cue.is_some();
         let (ms, quote, subtitle_ms) = if let Some(cue) = cue {
             if p.path != cue.path || sid != cue.sid || cue.text.trim().is_empty() {
                 return Err("视频或字幕轨已变更，请重新选择字幕".into());
@@ -170,8 +228,12 @@ impl Note {
             let ms = (p.num("time-pos") * 1000.).round() as u64;
             (
                 ms,
-                p.prop("sub-text").trim().to_string(),
-                (delay != 0).then(|| ms.saturating_add_signed(-delay)),
+                if sid == "no" {
+                    String::new()
+                } else {
+                    p.prop("sub-text").trim().to_string()
+                },
+                Some(ms.saturating_add_signed(-delay)),
             )
         };
         if c.pause_on_mark {
@@ -202,6 +264,7 @@ impl Note {
             created_at: now.to_rfc3339(),
             media_title: title,
             media_path: p.path.clone(),
+            media_duration_ms: (p.num("duration") * 1000.).round() as u64,
             timestamp_ms: ms,
             timestamp_display: time(ms),
             source_method: if quote.is_empty() {
@@ -214,19 +277,42 @@ impl Note {
             frame_ms: Some(ms),
             fps: p.num("container-fps"),
             audio_track: aid,
-            subtitle_track: sid,
+            subtitle_track: sid.clone(),
             audio_index,
             subtitle_file,
+            subtitle_raw: quote.clone(),
+            subtitle_delay_ms: delay,
+            secondary_file: p.study.second.clone(),
+            secondary_delay_ms: p.study.offset,
             subtitle_ms,
             card_options: json!({"show_frame":true,"show_sentence_trans":true,"show_vocab_notes":true,"show_source":true,"aspect_ratio":c.aspect_ratio,"template":c.template}),
             id,
             ..Default::default()
         };
-        Ok(Self {
+        let (en, zh) = crate::subtitles::split(&quote);
+        let mut note = Self {
             meta,
-            quote,
+            quote: if en.is_empty() { quote } else { en.clone() },
+            translation: if en.is_empty() { String::new() } else { zh },
             ..Default::default()
-        })
+        };
+        if p.study.sid == sid && !p.study.lines.is_empty() {
+            let at = subtitle_ms.unwrap_or(ms);
+            let line = if explicit {
+                p.study
+                    .lines
+                    .iter()
+                    .find(|l| l.start == at && l.text == note.meta.subtitle_raw)
+            } else {
+                crate::subtitles::matching(&p.study.lines, at)
+            };
+            if let Some(line) = line {
+                note.apply_line(line, explicit)?
+            } else if explicit {
+                return Err("字幕内容已变更，请重新选择".into());
+            }
+        }
+        Ok(note)
     }
     fn encode(&self) -> Result<String> {
         let quote = self
@@ -286,6 +372,7 @@ pub struct Vault {
     pub config: Config,
     db: Connection,
     pub skipped: Vec<String>,
+    locations: std::cell::RefCell<std::collections::BTreeSet<PathBuf>>,
 }
 impl Vault {
     pub fn open(root: PathBuf) -> Result<Self> {
@@ -301,25 +388,31 @@ impl Vault {
         config.complete();
         let db = Connection::open(root.join(".index/cache.db")).map_err(err)?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS clips(id TEXT PRIMARY KEY, path TEXT UNIQUE, data TEXT, created TEXT, media TEXT, favorite INTEGER, verified INTEGER, search TEXT);").map_err(err)?;
+        let locations = locations::read_registry(&root)?;
         let mut v = Self {
             root,
             config,
             db,
             skipped: vec![],
+            locations: std::cell::RefCell::new(locations),
         };
         v.rebuild()?;
         Ok(v)
     }
     pub fn rebuild(&mut self) -> Result<usize> {
         let mut skipped = vec![];
+        let dirs = self.note_dirs()?;
         let tx = self.db.transaction().map_err(err)?;
         tx.execute("DELETE FROM clips", []).map_err(err)?;
-        for d in fs::read_dir(self.root.join("shows")).map_err(err)? {
-            let d = d.map_err(err)?;
-            if !d.file_type().map_err(err)?.is_dir() {
-                continue;
-            }
-            for f in fs::read_dir(d.path()).map_err(err)? {
+        for d in dirs {
+            let files = match fs::read_dir(&d) {
+                Ok(files) => files,
+                Err(_) => {
+                    skipped.push(d.display().to_string());
+                    continue;
+                }
+            };
+            for f in files {
                 let f = f.map_err(err)?;
                 let file = f.path();
                 if !f.file_type().map_err(err)?.is_file()
@@ -401,9 +494,15 @@ impl Vault {
             .query_row("SELECT path FROM clips WHERE id=?", [id], |r| r.get(0))
             .map_err(err)?;
         let p = PathBuf::from(s);
-        if !p.starts_with(self.root.join("shows"))
+        if !(p.parent().and_then(Path::parent) == Some(self.root.join("shows").as_path())
+            || p.parent()
+                .is_some_and(|dir| self.locations.borrow().contains(dir)))
             || p.components()
                 .any(|c| matches!(c, std::path::Component::ParentDir))
+            || !p
+                .parent()
+                .is_some_and(|dir| dir.symlink_metadata().is_ok_and(|m| m.is_dir()))
+            || p.symlink_metadata().is_ok_and(|m| !m.is_file())
         {
             return Err("笔记路径无效".into());
         }
@@ -422,12 +521,21 @@ impl Vault {
         if name.is_empty() || name.contains(['/', '\\', ':']) || name == ".." || name == "." {
             return Err("无效素材路径".into());
         }
-        Ok(file.parent().unwrap().join("assets").join(name))
+        let assets = file.parent().unwrap().join("assets");
+        if assets.symlink_metadata().is_ok_and(|m| !m.is_dir())
+            || assets
+                .join(name)
+                .symlink_metadata()
+                .is_ok_and(|m| !m.is_file())
+        {
+            return Err("素材路径不能使用符号链接".into());
+        }
+        Ok(assets.join(name))
     }
     pub fn save(&self, mut n: Note) -> Result<Note> {
         let file = if n.rev.is_empty() {
             self.resolve_template(&mut n.meta.card_options);
-            let dir = self.root.join("shows").join(safe_name(&n.meta.media_title));
+            let dir = self.note_destination(&mut n.meta)?;
             fs::create_dir_all(dir.join("assets")).map_err(err)?;
             let path = dir.join(format!(
                 "{}_{}.md",
@@ -494,10 +602,21 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert!(player.loaded);
+        // The source sample sits beside Dusk.zh.srt. libmpv may select that
+        // external track by default. This selection targets the embedded one.
+        let sid = player
+            .tracks
+            .iter()
+            .find(|t| t["kind"] == "sub" && t["lang"] == "eng" && t["external"] == "")
+            .and_then(|t| t["id"].as_str())
+            .unwrap()
+            .to_owned();
+        player.action("sid", &sid).unwrap();
+        assert_eq!(player.prop("sid"), sid);
         let original = player.num("time-pos");
         let selection = || CueSelection {
             path: path.into(),
-            sid: "1".into(),
+            sid: sid.clone(),
             start: 10223,
             text: "It's been a long day.".into(),
         };
@@ -509,9 +628,9 @@ mod tests {
         assert_eq!(note.meta.frame_ms, Some(10723));
         assert_eq!(note.meta.subtitle_ms, Some(10223));
         assert_eq!(player.num("time-pos"), original);
-        let mut stale = selection();
-        stale.sid = "2".into();
-        assert!(Note::capture(&player, &config, Some(stale)).is_err());
+        player.action("sid", "no").unwrap();
+        assert!(Note::capture(&player, &config, Some(selection())).is_err());
+        player.action("sid", &sid).unwrap();
         player.action("delay", "-0.5").unwrap();
         let earlier = Note::capture(&player, &config, Some(selection())).unwrap();
         assert_eq!(earlier.meta.timestamp_ms, 9723);

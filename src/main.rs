@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod capture;
+mod dictionary;
 #[cfg(windows)]
 mod directshow;
 mod flashcards;
@@ -10,6 +12,7 @@ mod preferences;
 mod remote;
 mod room;
 mod sources;
+mod subtitles;
 mod vault;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use player::Player;
@@ -74,9 +77,14 @@ fn info(state: Shared) -> Result<Value> {
         .map(PathBuf::from)
         .filter(|x| x.is_file())
         .and_then(|x| std::path::absolute(x).ok());
-    Ok(
-        json!({"version":env!("CARGO_PKG_VERSION"),"templates":v.templates(),"defaults":&*preferences::DEFAULTS,"config":v.config,"root":v.root,"skipped":v.skipped,"sample":exe_dir().join("Dusk.mkv"),"initial":initial,"speech":exe_dir().join("speech/ggml-base.en-q5_1.bin").is_file()}),
-    )
+    let chinese = exe_dir().join("sample/Dusk.zh.srt");
+    Ok(json!({
+        "version":env!("CARGO_PKG_VERSION"), "templates":v.templates(),
+        "defaults":&*preferences::DEFAULTS, "config":v.config,"root":v.root,
+        "skipped":v.skipped, "sample":exe_dir().join("Dusk.mkv"),
+        "sampleChinese":chinese.is_file().then_some(chinese),
+        "initial":initial, "speech":exe_dir().join("speech/ggml-base.en-q5_1.bin").is_file()
+    }))
 }
 #[tauri::command]
 async fn siblings(state: Shared<'_>, path: PathBuf) -> Result<Vec<PathBuf>> {
@@ -129,6 +137,19 @@ async fn choose(kind: String) -> Result<Option<String>> {
         "sub" => {
             picker
                 .add_filter("字幕", &["srt", "ass", "ssa", "vtt", "sup", "sub"])
+                .pick_file()
+                .await
+        }
+        "movie" => {
+            picker
+                .add_filter(
+                    "影片",
+                    &[
+                        "mkv", "mp4", "avi", "mov", "m4v", "webm", "wmv", "mpg", "mpeg", "ts",
+                        "m2ts", "flv", "vob", "ogv", "mts", "mxf", "3gp", "rmvb",
+                    ],
+                )
+                .add_filter("所有文件", &["*"])
                 .pick_file()
                 .await
         }
@@ -245,6 +266,11 @@ fn configure(state: Shared, mut config: Config) -> Result<()> {
     config.complete();
     let db = state.vault()?;
     let mut v = lock(&db)?;
+    if config.prefs["noteLocation"] != v.config.prefs["noteLocation"]
+        || config.prefs["noteFolder"] != v.config.prefs["noteFolder"]
+    {
+        vault::locations::check_destination(&config)?;
+    }
     let data = toml::to_string_pretty(&config).map_err(err)?;
     let mut player = lock(&state.player)?;
     player.apply_config(&config, Some(&v.config))?;
@@ -294,164 +320,6 @@ async fn status(state: Shared<'_>) -> Result<Value> {
 }
 
 #[tauri::command]
-async fn subtitles(state: Shared<'_>, path: String, sid: String) -> Result<Vec<media::Cue>> {
-    // Copy the selection under the lock. Reading a whole file must not stall mpv.
-    let (file, index) = {
-        let p = lock(&state.player)?;
-        if !p.loaded || p.path != path || p.prop("sid") != sid {
-            return Err("字幕轨已变更".into());
-        }
-        let mut index = 0;
-        let track = p
-            .tracks
-            .iter()
-            .filter(|t| t["kind"] == "sub")
-            .find(|t| {
-                if t["id"] == sid {
-                    return true;
-                }
-                if t["external"].as_str().unwrap_or_default().is_empty() {
-                    index += 1;
-                }
-                false
-            })
-            .ok_or("未选择字幕轨")?;
-        match track["external"].as_str() {
-            Some(s) if !s.is_empty() => (s.to_owned(), 0),
-            _ => (path, index),
-        }
-    };
-    tauri::async_runtime::spawn_blocking(move || media::read_cues(&file, index))
-        .await
-        .map_err(err)?
-}
-
-fn prepare(app: AppHandle, db: Db, n: Note, c: Config, pending_text: bool) {
-    let id = n.meta.id.clone();
-    let notify = |msg: String| {
-        let _ = app.emit("notice", msg);
-    };
-    let update = |note: &Note| {
-        let _ = app.emit("changed", note);
-    };
-    let run = || -> Result<()> {
-        let (frame, audio, rel) = {
-            let v = lock(&db)?;
-            let rel = format!("assets/{id}_clip.mp3");
-            (v.asset(&id, &n.meta.frame_image)?, v.asset(&id, &rel)?, rel)
-        };
-        if let Err(e) = media::frame(&n, n.meta.timestamp_ms, &frame) {
-            notify(format!("截图失败：{e}"))
-        }
-        let mut audio_ready = false;
-        if c.capture_audio && !matches!(n.meta.audio_track.as_str(), "no" | "" | "auto") {
-            match media::audio(&n, &audio) {
-                Ok(()) => audio_ready = true,
-                Err(e) => notify(format!("音频切片失败：{e}")),
-            }
-        }
-        // A DirectShow note may precede subtitle loading. Recover the quote
-        // from the original track and instant even if the user has since sought.
-        let recovered = if pending_text && n.quote.is_empty() {
-            media::captured_text(&n)
-        } else {
-            None
-        };
-        let mut fresh = {
-            let v = lock(&db)?;
-            let mut current = v.read(&id)?;
-            let mut modified = audio_ready;
-            if audio_ready {
-                current.meta.audio_clip = rel;
-            }
-            if let Some(text) =
-                recovered.filter(|_| current.quote.is_empty() && !current.meta.verified)
-            {
-                current.quote = text;
-                current.meta.source_method = "soft_sub".into();
-                modified = true;
-            }
-            if modified {
-                v.save(current)?
-            } else {
-                current
-            }
-        };
-        if pending_text && !fresh.quote.is_empty() {
-            room::publish(&app, &fresh, false);
-        }
-        update(&fresh);
-        if c.auto_asr && fresh.quote.is_empty() {
-            let quote = media::asr(&c, &fresh)?;
-            let v = lock(&db)?;
-            let mut current = v.read(&id)?;
-            if current.quote.is_empty() && !current.meta.verified {
-                current.quote = quote;
-                current.meta.source_method = "asr".into();
-                fresh = v.save(current)?;
-                drop(v);
-                room::publish(&app, &fresh, false);
-                update(&fresh)
-            } else {
-                return Ok(());
-            }
-        }
-        if c.auto_ai
-            && !fresh.quote.is_empty()
-            && fresh.translation.is_empty()
-            && fresh.vocab.is_empty()
-        {
-            let (t, vocab) = media::analyze(&c, &fresh.quote)?;
-            let v = lock(&db)?;
-            let mut current = v.read(&id)?;
-            if current.quote == fresh.quote
-                && current.translation.is_empty()
-                && current.vocab.is_empty()
-            {
-                current.translation = t;
-                current.vocab = vocab;
-                let saved = v.save(current)?;
-                drop(v);
-                room::publish(&app, &saved, false);
-                update(&saved)
-            }
-        }
-        Ok(())
-    };
-    if let Err(e) = run() {
-        // The note may have been recycled during background capture.
-        if lock(&db).is_ok_and(|v| v.file(&id).is_ok()) {
-            notify(e)
-        }
-    }
-}
-#[tauri::command]
-async fn mark(app: AppHandle, state: Shared<'_>, cue: Option<vault::CueSelection>) -> Result<Note> {
-    let db = state.vault()?;
-    let config = lock(&db)?.config.clone();
-    let (draft, pending_text) = {
-        let player = lock(&state.player)?;
-        #[cfg(windows)]
-        let pending = if let Some(ds) = &player.directshow {
-            ds.action("status", "")?;
-            ds.state()["cuesPending"] == true
-        } else {
-            false
-        };
-        #[cfg(not(windows))]
-        let pending = false;
-        (Note::capture(&player, &config, cue)?, pending)
-    };
-    let n = lock(&db)?.save(draft)?;
-    if config.pause_on_mark {
-        room::handle(&state, "pause", "")?
-    }
-    room::publish(&app, &n, true);
-    let copy = n.clone();
-    tauri::async_runtime::spawn_blocking(move || prepare(app, db, copy, config, pending_text));
-    Ok(n)
-}
-#[tauri::command]
 async fn list(state: Shared<'_>, query: Value) -> Result<Vec<Note>> {
     let db = state.vault()?;
     let v = lock(&db)?;
@@ -476,7 +344,9 @@ async fn asset(state: Shared<'_>, id: String, kind: String) -> Result<String> {
     let (file, mime) = {
         let v = lock(&db)?;
         let n = v.read(&id)?;
-        if kind == "audio" {
+        if kind == "context" {
+            (v.asset(&id, &n.meta.context_clip)?, "audio/mpeg")
+        } else if kind == "audio" {
             (v.asset(&id, &n.meta.audio_clip)?, "audio/mpeg")
         } else {
             (v.asset(&id, &n.meta.frame_image)?, "image/jpeg")
@@ -508,7 +378,37 @@ async fn process(state: Shared<'_>, id: String, op: String, input: Value) -> Res
             let path = v.asset(&id, &n.meta.frame_image)?;
             (n, v.config.clone(), path)
         };
+        if matches!(op.as_str(), "frame" | "trim" | "asr") {
+            vault::locations::require_source(&n)?;
+        }
         match op.as_str() {
+            "trim" => {
+                let [start, end]: [u64; 2] = serde_json::from_value(input).map_err(err)?;
+                if n.meta.media_duration_ms > 0 && end > n.meta.media_duration_ms {
+                    return Err("结束时间超出视频时长".into());
+                }
+                let rel = format!(
+                    "assets/{id}_cut_{}.mp3",
+                    chrono::Local::now()
+                        .timestamp_nanos_opt()
+                        .unwrap_or_default()
+                );
+                let target = lock(&db)?.asset(&id, &rel)?;
+                media::cut(&n, &target, start, end)?;
+                let v = lock(&db)?;
+                let mut current = v.read(&id)?;
+                if current.rev != n.rev {
+                    return Err("笔记已变化，请重新选择裁剪范围".into());
+                }
+                v.finish_recording(&id, &rel, &target)?;
+                if current.meta.context_clip.is_empty() && current.meta.audio_start_ms.is_none() {
+                    current.meta.context_clip = current.meta.audio_clip.clone();
+                }
+                current.meta.audio_clip = rel;
+                current.meta.audio_start_ms = Some(start);
+                current.meta.audio_end_ms = Some(end);
+                Ok(json!(v.save(current)?))
+            }
             "frame" => {
                 let ms = input.as_u64().ok_or("无效时间")?;
                 media::frame(&n, ms, &frame)?;
@@ -648,6 +548,7 @@ fn main() {
             position,
             screen,
             info,
+            dictionary::lookup,
             choose,
             switch_vault,
             choose_videos,
@@ -657,7 +558,8 @@ fn main() {
             set_rail_width,
             menu::popup,
             menu::copy_text,
-            subtitles,
+            subtitles::subtitles,
+            subtitles::show_subtitles,
             configure,
             preferences::engine_info,
             preferences::font_names,
@@ -672,8 +574,18 @@ fn main() {
             play,
             control,
             status,
-            mark,
+            capture::mark,
+            capture::recognize_local,
             list,
+            vault::progress::log_progress,
+            vault::progress::episode_history,
+            vault::locations::associate_video,
+            vault::locations::library_health,
+            vault::locations::find_movies,
+            vault::locations::relink_movies,
+            vault::locations::note_target,
+            vault::locations::open_markdown,
+            vault::locations::store_note_at,
             rebuild,
             save,
             vault::library::trash_note,

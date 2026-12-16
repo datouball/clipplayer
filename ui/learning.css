@@ -1,0 +1,431 @@
+#welcome .hero {
+  left: 7%;
+  width: 88%;
+}
+#welcome .hero h1 {
+  font-size: clamp(20px, 4.75cqi, 54px);
+  line-height: 1.38;
+  letter-spacing: 0.005em;
+  text-wrap: balance;
+}
+#welcome .hero p {
+  font-size: clamp(13px, 2cqi, 18px);
+  line-height: 1.65;
+  text-wrap: balance;
+  margin-top: 14px;
+}
+
+#cuePanel {
+  position: relative;
+}
+.studyTools,
+#pairedTrack {
+  gap: 3px;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--line);
+}
+#player .studyTools button,
+#player .studyTools select,
+#player #pairedTrack button,
+#player .wordActions button,
+#player .captureActions button {
+  padding: 5px 7px;
+  gap: 4px;
+  font-size: 12px;
+  min-height: 28px;
+}
+.studyTools select {
+  min-width: 0;
+  width: auto;
+  flex: 1;
+}
+#pairedTrack {
+  font-size: 12px;
+}
+#pairedTrack span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#pairOffset {
+  width: 72px;
+  font-size: 12px;
+  padding: 4px;
+}
+#player .cue {
+  grid-template-columns: max-content minmax(0, 1fr) 24px;
+  align-items: start;
+  gap: 7px;
+  padding: 13px 9px;
+}
+#player .cue button {
+  padding: 2px;
+  min-height: 22px;
+  color: var(--muted);
+}
+#player .cue button:hover,
+#player .cue button:hover time {
+  color: var(--accent);
+}
+.cueClock {
+  user-select: none;
+}
+.cue .pinCue {
+  opacity: 0.45;
+}
+.cue:hover .pinCue,
+.cue.playing .pinCue {
+  opacity: 1;
+}
+.cueText {
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.cueText,
+.cueText span,
+#lookup {
+  user-select: text;
+}
+.cueText > span {
+  display: block;
+}
+.cueText .chinese {
+  font-size: 0.92em;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.token {
+  cursor: text;
+}
+.token:hover {
+  background: var(--selected);
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cueText .raw,
+[data-mode='en'] .chinese,
+[data-mode='zh'] .english,
+[data-mode='original'] .cueText:has(.raw) :is(.english, .chinese) {
+  display: none;
+}
+[data-mode='original'] .cueText .raw {
+  display: block;
+}
+[data-mode='reveal']:not(.revealing) .chinese,
+[data-mode='none'] .cueText > span:not(.raw) {
+  color: transparent;
+  background: var(--line);
+  user-select: none;
+  border-radius: 4px;
+  pointer-events: none;
+}
+[data-mode='none'] .cueText {
+  pointer-events: none;
+  user-select: none;
+}
+#definitionTip {
+  position: absolute;
+  z-index: 2;
+  left: 10px;
+  right: 10px;
+  padding: 9px 12px;
+  background: var(--chrome);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 5px 20px #0003;
+  font-size: 13px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  pointer-events: none;
+}
+#lookup {
+  background: var(--chrome);
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  max-height: 52%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 -5px 15px #0001;
+}
+#lookup h3 {
+  font-size: 19px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#lookup #meaning {
+  font-size: 13px;
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+#lookup blockquote {
+  margin: 8px 0 2px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--accent);
+  font-size: 14px;
+  background: var(--well);
+}
+#lookup blockquote b {
+  color: var(--accent);
+}
+#lookup small {
+  display: block;
+}
+.wordActions {
+  gap: 3px;
+  flex-wrap: wrap;
+}
+#lookup input {
+  min-width: 0;
+}
+#player #lookup .primary,
+#player #localASR {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+#captureBar {
+  padding: 6px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  flex: none;
+  font-size: 13px;
+}
+.captureInfo {
+  gap: 10px;
+}
+.captureInfo b {
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.captureInfo time {
+  font:
+    12px Consolas,
+    monospace;
+  color: var(--muted);
+}
+.captureInfo span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+#player #closeCapture {
+  padding: 4px;
+}
+.captureActions {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#player .captureActions button {
+  background: var(--well);
+}
+#player .captureActions button:hover {
+  background: var(--selected);
+  color: var(--accent);
+}
+#player .captureActions svg {
+  height: 14px;
+  width: 14px;
+}
+#player #undoSaved {
+  color: var(--accent);
+  background: transparent;
+}
+@container (max-width: 350px) {
+  #player .cue {
+    grid-template-columns: 1fr 26px;
+    gap: 1px 5px;
+    padding: 9px 12px;
+  }
+  #player .cueClock {
+    justify-self: start;
+  }
+  #player .pinCue {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .cueText {
+    grid-column: 1/-1;
+  }
+}
+@container (max-width: 500px) {
+  #player .captureActions svg {
+    display: none;
+  }
+}
+
+#aiHelp,
+.originalSub {
+  background: var(--well);
+  padding: 12px;
+  border-radius: 8px;
+  line-height: 1.65;
+  font-size: 13px;
+}
+#aiHelp p {
+  margin: 6px 0;
+}
+.originalSub {
+  padding: 6px 10px;
+  color: var(--muted);
+}
+.originalSub summary {
+  cursor: pointer;
+}
+.originalSub div {
+  white-space: pre-line;
+  user-select: text;
+  color: var(--text);
+}
+#trimDialog input {
+  width: 100%;
+}
+#trimDialog label {
+  min-width: 0;
+}
+#audioTools .chosen {
+  color: var(--accent);
+  background: var(--selected);
+}
+
+.reportIndex {
+  width: clamp(200px, 22vw, 330px);
+}
+.reportBody {
+  padding: clamp(14px, 2vw, 30px);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  background: var(--well);
+  border-radius: 12px;
+  overflow: hidden;
+  gap: 10px;
+  padding: 16px;
+}
+.metrics small,
+.metrics strong,
+.reportRow small {
+  display: block;
+}
+.metrics strong {
+  color: var(--accent);
+  font-size: clamp(17px, 1.35vw, 25px);
+  margin-top: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.reportBody h3 {
+  margin: 25px 0 10px;
+}
+.reportTerms,
+.reportRow .grow,
+#session p {
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.reportRow {
+  padding: 13px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.reportFoot {
+  display: block;
+  margin-top: 24px;
+  line-height: 1.8;
+}
+#session {
+  margin-top: 16px;
+  background: var(--selected);
+  padding: 14px 22px 18px;
+  border-radius: 12px;
+}
+#session p {
+  font-size: 19px;
+  margin: 12px 0;
+}
+#session .line {
+  margin-top: 12px;
+}
+#answer p {
+  color: var(--accent);
+}
+
+.fileDialog {
+  max-width: none;
+  width: min(660px, 88vw);
+  padding: 22px 24px 12px;
+}
+.fileBody {
+  max-height: 65vh;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.fileBody > * {
+  flex: none;
+}
+.fileBody p,
+.fileMessage {
+  margin: 0;
+}
+.fileBody input[type='text'] {
+  min-width: 0;
+  width: auto;
+}
+.fileBody select {
+  width: 100%;
+}
+.fileBody small {
+  display: block;
+}
+.fileList .row {
+  padding: 10px;
+  border-top: 1px solid var(--line);
+}
+.fileList .highlight {
+  background: var(--selected);
+  border-radius: 6px;
+}
+.fileBody b {
+  font-weight: 500;
+  user-select: text;
+}
+.fileMessage {
+  color: var(--accent);
+  margin: 6px 0;
+  max-height: 15vh;
+  overflow: auto;
+}
+
+.examples summary {
+  cursor: pointer;
+  color: var(--accent);
+  margin-top: 9px;
+}
+#player .examples button {
+  white-space: normal;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 13px;
+}
+#player .examples svg {
+  flex: none;
+}
+#player .studyTools select,
+#player #pairOffset {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--well);
+  color: var(--text);
+}

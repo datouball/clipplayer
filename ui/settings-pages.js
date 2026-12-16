@@ -43,6 +43,7 @@ const categories = [
     'captions',
     [
       ['style', '默认样式'],
+      ['learning', '双语显示与查词'],
       ['subOther', '其它'],
     ],
   ],
@@ -312,7 +313,7 @@ function settingsPages(c, engine) {
         plain: '纯黑',
         minimal: '仅显示打开按钮',
       }),
-      input('logoText', '欢迎标题', '从一句台词开始'),
+      input('logoText', '欢迎标题', cfg.defaults.prefs.logoText),
       `<div id="logoPreview" class="prefPreview"></div>`,
     ),
     web: group(
@@ -772,14 +773,63 @@ function settingsPages(c, engine) {
       ) +
       group(
         '新建笔记',
+        select('noteLocation', '保存到', {
+          vault: '当前笔记本',
+          video: '视频所在文件夹',
+          custom: '自选文件夹',
+        }),
+        `<div id="customNotes">${input('noteFolder', '自选文件夹路径', '选择已有文件夹')}${buttons(button('pickNotes', '选择文件夹…', 'folder-open'))}</div>`,
+        help(
+          '更改后仅影响新笔记。放在视频旁的 .clipplayer 文件夹包含 Markdown、剧照和原声。一起移动后，重新打开视频即可关联笔记。',
+        ),
+        buttons(button('checkFiles', '检查资源与重新关联', 'refresh-cw')),
         check('pause_on_mark', '创建笔记时暂停视频'),
-        check('capture_audio', '同时保存约 8 秒原声'),
+        check('capture_audio', '同时保存单句原声和约 8 秒上下文'),
       ) +
       group(
         '学习工具',
         jump('cards', '默认卡片'),
         jump('speech', '语音与画面识别'),
         jump('translation', '翻译与词语解析'),
+      ),
+    learning:
+      group(
+        '双语字幕',
+        select('studyMode', '默认显示模式', studyModes),
+        help(
+          '显示位置按画面高度计算，数值越小越靠上。交换两个位置即可切换中英文上下顺序。选择原始字幕可还原字幕文件的排版。',
+        ),
+        ...[
+          ['en', '英文'],
+          ['zh', '中文'],
+        ].flatMap(([lang, title]) => [
+          num(lang + 'Size', title + '字号', 14, 96),
+          row(
+            title + '颜色',
+            '<input type="color" data-pref="' +
+              lang +
+              'Color" value="' +
+              esc(data[lang + 'Color']) +
+              '">',
+          ),
+          num(lang + 'Position', title + '位置', 5, 98, 1, '%'),
+        ]),
+      ) +
+      group(
+        '离线英汉词典',
+        num(
+          'lookupDelay',
+          '悬停查词延迟',
+          0,
+          3000,
+          50,
+          '毫秒',
+          '设为 0 关闭悬停查词',
+        ),
+        check('resumeLookup', '离开或关闭释义时恢复播放'),
+        help(
+          '点击英文单词或拖选短语查看释义。加入生词本会把原句和闪卡保存在笔记本里。',
+        ),
       ),
     cards: group(
       '制作卡片',

@@ -1,4 +1,4 @@
-# Clipplayer 0.6.0 user guide
+# Clipplayer 0.6.1 user guide
 
 [Home](../README.en.md) · [中文使用手册](./guide.md) · [Installation and troubleshooting](./release.md)
 
@@ -7,10 +7,12 @@ Use the top-left menu button to show or hide labels in the left navigation. Clip
 ## From a line to a card
 
 1. Open Clipplayer from Start or run `clipplayer.exe` in the extracted portable folder. Click **播放示例** (Play sample), drag in a video or press **Ctrl+O**. The track menu at the bottom right selects audio and subtitles. **Ctrl+L** loads an external subtitle file.
-2. Press **B** on a line. Playback continues by default. A background task captures a frame and about eight seconds of MP3 audio, limited by the start and end of the video. In **字幕轨** (Subtitles), left-click a line to seek or right-click → **创建笔记** (Create note) to capture it at its adjusted start time without seeking. Turn off **跟随** (Follow) to scroll freely.
+2. Press **B** or click the blue **收藏台词** button. The active subtitle takes precedence. For 1.5 seconds after a line ends, the previous line is available until a new one starts. The confirmation bar offers previous and next lines, playback, editing and undo. Use **再存一份** to save a duplicate. Click a timestamp in **字幕学习** to seek, or the bookmark to capture without seeking.
 3. In **笔记** (Notes), open a note to join neighboring lines, replay audio, change the frame, translate the quote or explain a phrase. Moving the frame preserves the original mark time. Click a timestamp to return to the video. Changes save automatically. **Ctrl+S** saves immediately.
 4. Click **制作卡片** (Make card). Choose a Polaroid, widescreen or magazine layout and a 1:1, 4:5, 3:4 or 16:9 aspect ratio. Select up to three vocabulary entries. Changing the quote here also updates the note.
 5. **导出 PNG** writes an image under `assets`, replacing the previous export for that note. **复制图片** copies the image to the clipboard. The folder icon in the header opens the notebook.
+
+![Correct a saved line, listen, edit or undo](./images/capture.png)
 
 ### Custom card layouts
 
@@ -24,13 +26,25 @@ The reset button next to **图层** restores only the selected layer. For a name
 
 ![Selecting the quote layer in the card studio](./images/studio.png)
 
+## Subtitle study and offline lookup
+
+Play the sample and drag across *just in time* in **字幕学习**. Hover to preview a word, click to pause and see details, or select a phrase. **加入生词本** saves a vocabulary card with the original example. **制作闪卡** lets you edit the definition first. If the full phrase is unavailable, individual word definitions are labeled separately.
+
+![Offline phrase lookup and bilingual captions](./images/lookup.png)
+
+Choose English, Chinese, both, English with hold-to-reveal Chinese (**Alt**), original subtitles or no subtitles. Hidden translations are still available for notes. **设置 → 字幕 → 双语显示与查词** controls size, color and vertical position per language, hover delay and automatic resume. The original text is available in the note. DirectShow needs DirectVobSub to render captions and may briefly rebuffer on a language change.
+
+Load the main text track with **Ctrl+L** and use **双轨** for the second file. You can also drag both subtitle files into the player together. Alignment uses the primary timeline and overlapping intervals. Positive offsets delay the second file. Different cuts may require further adjustment. Image subtitles and text burned into the picture require OCR or transcription.
+
+Each timed note keeps the sentence with 120 ms of lead-in and 160 ms of tail, plus up to eight seconds of surrounding dialogue. The video boundaries limit the available recording. **裁剪原声** takes absolute start and end times in seconds, up to 120 seconds apart. The original video is unchanged.
+
 ## Vocabulary flashcards
 
 Open a saved note, select *just in time* in *We made it just in time.* and click **选词制卡**. You can also select the text inside the dialog. Enter an optional definition or use the suggested one from a matching vocabulary line. Click **保存闪卡**. Repeat for another phrase in the same line. Click a saved term under the quote to edit or delete it.
 
-Open **闪卡**, filter by video or search, then select a format and export the checked cards in the current results. All cards start checked. The folder button opens `flashcards` under your notebook.
+Open **闪卡与生词本**, filter by video or search, then select a format and export the checked cards in the current results. All cards start checked. The folder button opens `flashcards` under your notebook.
 
-- Import the **.apkg** file into Anki. The Clipplayer deck shows the term on the front. The back contains the definition, original dialogue with the term highlighted, translation, source and timestamp. Uncheck **附带剧照** to omit stills. The same term in different notes creates separate cards.
+- Import the **.apkg** file into Anki. The front shows the term. The back contains the definition, original dialogue, translation, source and available media. Select sentence audio, context audio or no audio. A note with a single recording uses that recording. Uncheck **剧照** to omit stills. Notes without media can still be exported.
 - **TSV** has two tab-separated UTF-8 fields, front and back, without a header. Allow duplicate terms in the importer to keep separate examples.
 - **PNG** and **JPG** produce one 1800 × 2250 image per card, including the still when available.
 
@@ -121,13 +135,25 @@ Open **笔记本** (Notebook) and click **分享本条** (Share this note) to se
 
 LAN requires mutual reachability and uses no public relay. Remote mode uses iroh public relays for connection setup, preferring direct transport when available. Otherwise, the relay forwards encrypted traffic. The sidebar shows the connection type and round-trip time. Changing the video or notebook or choosing **退出** ends the session. After disconnection, host a new room and share a fresh invitation.
 
+## Episode reports
+
+Open **学习报告** and choose an episode. The playback time estimate excludes pauses and seeking. New words belong to the first episode where they were saved as cards. Older cards without a timestamp use the note creation date. Repeat encounters count distinct subtitle positions. Segments played at least twice appear as repeat listens. If a different video replaces a file at the same path, fingerprints keep the two reports separate. Viewing time starts with this version.
+
+**回听本集收藏** plays saved clips in sequence. **开始复习** starts an exercise with fill-in-the-blank, translation or listening prompts. Reveal the answer and choose **再来一次** to try again or **记住了** to finish the item. This queue lasts for one practice session.
+
+![Episode report and playback controls](./images/report.png)
+
 ## Storage and backups
 
 The default notebook is `Clipplayer` under Documents. Under **设置 → 笔记与学习 → 笔记目录**, type the full path of an existing folder or click **浏览** and then **应用** or **确定**. This ends shared viewing and loads the target folder's preferences. Existing files stay in their original folder. To migrate, close the app, copy the whole notebook, then select the copy. Choose trusted folders because a notebook can specify external programs and network services. Setting `CLIPPLAYER_VAULT` before launch overrides the default location for that process.
 
 If you edit the current notebook's settings at the same time, a successful switch saves those edits in the original folder. If the folder is missing or its configuration is invalid, check the message below the path field. Correct the problem and apply again, or click **取消** to discard the pending edits.
 
-- Back up the whole notebook, including `config.toml` and `shows/<title>/assets/` with JPG, MP3 and PNG files. Keep the videos separately. Correct `media_path` if a video moves so seeking and recapture work.
+**新建笔记 → 保存到** controls new notes independently of the notebook folder. Choose the current notebook, a sidecar folder beside the video or a custom folder. Use **更改保存位置** to move a saved note and its media. A Markdown backup and existing assets stay in place.
+
+Move the video and its `<filename>.clipplayer` folder together. Opening the movie discovers its notes. Drag a registered Markdown note into Clipplayer to return to its timestamp. Opening a moved file can repair a missing path when a single sampled fingerprint matches. Use **检查资源与重新关联** to check for missing video, audio, images and subtitles. Locate a single video or preview a batch of matches under a new directory. Check ambiguous matches and older notes without fingerprints manually. A different cut may change the timing.
+
+- Back up the whole notebook, including `config.toml`, `learning.json`, `locations.json` and `shows/<title>/assets/`, plus external `.clipplayer` folders and the original videos. Saved stills and audio remain usable offline.
 - `shows/<title>/*.md` contains YAML metadata and four sections named Quote, Translation, Vocab & Notes and Personal Note. Preserve IDs, section headings and relative asset paths in external editors.
 - `.index/cache.db` is a rebuildable SQLite index. Startup scans the Markdown files. After external edits, refresh the notebook. Copy unsaved text before reloading a conflict.
 - `exports/` holds exported Markdown files and ZIP bundles. Each ZIP includes available images, audio and the exported card. Check personal notes and local paths before sharing either format.
@@ -136,6 +162,8 @@ If you edit the current notebook's settings at the same time, a successful switc
 - New settings are filled in when reading older configurations and written on save. Theme, queue, folder scan, autoplay and progress use local app storage. Moving the portable program folder alone does not move your notebook or playback history.
 
 ## Recognition and translation
+
+With no text track, choose **本地识别并收藏** in the subtitle panel or **本地语音识别** after pressing **B**. These actions use the local Whisper model. If sentence translation is unconfigured, **翻译与解析** shows a shortcut to the service settings. Dictionary lookup and bilingual separation work offline.
 
 Text subtitles are the first source. Otherwise type a line, click **语音转写** (Transcribe) or **识别字幕** (Recognize subtitles). OCR reads the bottom quarter by default. Use **框选区域** to draw a different region. Install the corresponding Windows OCR language. English is the default.
 

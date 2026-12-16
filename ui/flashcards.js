@@ -1,6 +1,7 @@
 'use strict'
 
-const termKey = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase()
+const termKey = (s) =>
+  s.trim().replace(/\s+/g, ' ').replaceAll('’', "'").toLowerCase()
 const exampleOf = (c) => c.before + c.term + c.after
 function splitQuote(text, start, end) {
   const selected = text.slice(start, end)
@@ -118,6 +119,7 @@ function pickTerm(note, saved) {
     else {
       const entry = {
         ...chosen,
+        created_at: existing ? existing.created_at : new Date().toISOString(),
         meaning: definition.value.trim(),
         translation:
           input.value === note.quote ? note.translation : initial.translation,
@@ -200,7 +202,7 @@ async function loadFlashcards(id) {
   const root = $('#flashcards')
   if (!entries.length) {
     root.innerHTML =
-      '<div class="panel grow"><div class="empty"><div class="paper"></div><h3>还没有闪卡</h3><p>在笔记本的原句里选中单词或短语，点击「选词制卡」。</p><button class="primary">打开笔记本</button></div></div>'
+      '<div class="panel grow"><div class="empty"><div class="paper"></div><h3>还没有闪卡</h3><p>在「字幕学习」中点击单词或拖选短语，加入生词本。也可在笔记本选词制卡。</p><button class="primary">打开笔记本</button></div></div>'
     root.querySelector('button').onclick = () => go('book', id)
     return
   }
@@ -220,7 +222,8 @@ async function loadFlashcards(id) {
     '<div class="flashExport stack"><div class="row"><button id="flashFolder" title="打开闪卡导出目录">' +
     icon('folder') +
     '</button><select id="flashFormat" aria-label="导出格式"><option value="apkg">Anki 牌组 (.apkg)</option><option value="tsv">通用文本 (.tsv)</option><option value="png">PNG 图片</option><option value="jpg">JPG 图片</option></select>' +
-    '<label class="row" id="frameOption"><input type="checkbox" id="withFrames" checked>附带剧照</label>' +
+    '<label class="row" id="frameOption"><input type="checkbox" id="withFrames" checked>剧照</label>' +
+    '<select id="ankiAudio" aria-label="Anki 原声音频"><option value="sentence">单句原声</option><option value="context">上下文原声</option><option value="none">无音频</option></select>' +
     '<button id="exportFlash" class="primary"></button></div><small role="status" id="exportHint"></small></div></section>'
   const selected = new Set(entries)
   const list = $('#flashList'),
@@ -366,8 +369,9 @@ async function loadFlashcards(id) {
   bind('#flashFolder', () => invoke('folder', { flashcards: true }))
   format.onchange = () => {
     $('#frameOption').hidden = format.value !== 'apkg'
+    $('#ankiAudio').hidden = format.value !== 'apkg'
     hint.textContent = {
-      apkg: '在 Anki 中直接导入牌组。正面为词语，背面含释义、原句、译文和出处。',
+      apkg: '背面包含释义、原句、译文和出处。只有一段原声时使用该段，无音频的笔记仍可导出。',
       tsv: 'UTF-8 文本，两列以制表符分隔，依次为正面和背面。',
       png: '每张闪卡导出一张含原句的 PNG 图片。有截图时自动配图。',
       jpg: '每张闪卡导出一张含原句的 JPG 图片。有截图时自动配图。',
@@ -403,6 +407,7 @@ async function loadFlashcards(id) {
           cards,
           format: kind,
           frames: $('#withFrames').checked,
+          audio: $('#ankiAudio').value,
         })
       hint.textContent = '已导出 ' + cards.length + ' 张 · ' + path
       toast(hint.textContent, 5500)

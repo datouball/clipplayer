@@ -33,6 +33,8 @@ cargo test -- --include-ignored
 python -m venv .tools/ui-test
 .\.tools\ui-test\Scripts\python.exe -m pip install playwright pillow
 .\.tools\ui-test\Scripts\python.exe scripts/test-windows-ui.py .\dist\Clipplayer\clipplayer.exe
+# 含语音模型的版本可验证字幕学习、Anki 媒体、学习报告和跨目录迁移
+.\.tools\ui-test\Scripts\python.exe scripts/test-learning-ui.py .\dist\Clipplayer\clipplayer.exe
 # 本机已注册 64 位 LAV、madVR 和 DirectVobSub 时，还可以执行
 .\.tools\ui-test\Scripts\python.exe scripts/test-windows-ui.py .\dist\Clipplayer\clipplayer.exe --directshow
 ```
@@ -45,7 +47,11 @@ Windows 的 DirectShow 模式由同一个可执行文件启动独立进程，播
 
 ## 第三方组件
 
-Windows 安装版和便携版目录中的 `notices` 存放外部组件的许可文本。播放器动态加载 [mpv](https://github.com/mpv-player/mpv) 的 [Windows LGPL 构建](https://github.com/zhongfly/mpv-winbuild)，另行启动 [FFmpeg](https://ffmpeg.org/) 和可选的 [whisper.cpp](https://github.com/ggml-org/whisper.cpp)。英文模型使用 [Whisper 的 GGML 量化文件](https://huggingface.co/ggerganov/whisper.cpp)。界面图标来自 [Lucide](https://lucide.dev/)。示例视频包含AI 生成的蓝色海岸插画、系统语音朗读和内封英文字幕。
+离线查词使用 [ECDICT](https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a) 的常用词、词形和多词表达，另补充了部分口语释义。[MIT 许可文本](../notices/ECDICT.txt) 随程序分发。`data/english.tsv.gz` 已随源码提供，构建时直接嵌入程序。若需重建词表，下载上述提交的 `ecdict.csv`，运行 `python scripts/build-dictionary.py <CSV路径>`。脚本校验原文件的 SHA-256 后生成压缩词表。
+
+The offline dictionary is compiled into the executable. It uses a filtered snapshot of ECDICT and a small set of conversational glosses. The pinned source URL and checksum are in [build-dictionary.py](../scripts/build-dictionary.py). See the [license notice](../notices/ECDICT.txt).
+
+Windows 安装版和便携版目录中的 `notices` 存放外部组件的许可文本。播放器动态加载 [mpv](https://github.com/mpv-player/mpv) 的 [Windows LGPL 构建](https://github.com/zhongfly/mpv-winbuild)，另行启动 [FFmpeg](https://ffmpeg.org/) 和可选的 [whisper.cpp](https://github.com/ggml-org/whisper.cpp)。英文模型使用 [Whisper 的 GGML 量化文件](https://huggingface.co/ggerganov/whisper.cpp)。界面图标来自 [Lucide](https://lucide.dev/)。示例视频包含 AI 生成的蓝色海岸插画、系统语音朗读和内封英文字幕。点击「播放示例」时会配对加载 `sample/Dusk.zh.srt`。
 
 ## 发布包 / Distribution packages
 

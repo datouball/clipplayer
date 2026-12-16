@@ -51,7 +51,8 @@ function updatePanes() {
     'chosen',
     rail && !full && tracks,
   )
-  if (rail && selected === 'cues') loadCues()
+  if (selected !== 'cues' || !rail || full) closeLookup(false)
+  loadCues()
   if (rail && !full && view === 'player' && selected === 'queue') renderQueue()
   else suspendPreviews()
 }
@@ -131,8 +132,18 @@ async function restoreSession(path) {
 
 async function openFiles(paths, append = false) {
   if (!paths.length) return
+  if (/\.md$/i.test(paths[0])) return openMarkdown(paths[0])
   const files = paths.filter((path) => !subtitleFile.test(path))
-  if (!files.length) return open(paths[0])
+  if (!files.length) {
+    if (paths.length > 1 && p.loaded)
+      pendingPair = { path: paths[1], manual: true }
+    try {
+      return await open(paths[0])
+    } catch (error) {
+      pendingPair = null
+      throw error
+    }
+  }
   if (!append && view !== 'player' && !(await go('player'))) return
   if (!append && files.length === 1 && $('#autoFolder').checked) {
     let folder
@@ -155,6 +166,8 @@ async function openFiles(paths, append = false) {
 }
 
 function resetCues() {
+  closeLookup(false)
+  resetPair()
   cueRequest = null
   cues = []
   highlighted = -1
@@ -165,6 +178,14 @@ function cueMessage(message) {
   const label = document.createElement('div')
   label.textContent = message
   label.className = 'empty'
+  if (p.loaded && !cues.length && message !== '正在读取字幕…') {
+    const b = document.createElement('button')
+    b.className = 'secondary'
+    b.id = 'transcribeHere'
+    b.innerHTML = icon('mic') + '本地识别并收藏'
+    b.onclick = () => makeNote(null, {}, true)
+    label.append(b)
+  }
   $('#sentences').replaceChildren(label)
 }
 
@@ -184,8 +205,17 @@ async function loadCues() {
     syncCue(true)
     return
   }
-  resetCues()
-  const request = { path: p.path, sid: p.sid }
+  if (cueRequest) resetCues()
+  if (pendingPair) {
+    setPair(pendingPair.path, 0)
+    pendingPair = null
+  }
+  const request = {
+    path: p.path,
+    sid: p.sid,
+    second: paired.path,
+    offset: paired.offset,
+  }
   cueRequest = request
   cueMessage('正在读取字幕…')
   try {
@@ -193,24 +223,15 @@ async function loadCues() {
     if (cueRequest !== request) return
     if (!data.length) return cueMessage('当前轨道没有可显示的文本字幕')
     cues = data
-    const list = $('#sentences')
-    list.innerHTML = cues
-      .map(
-        (c, i) =>
-          '<button class="cue" title="点击跳转，右键创建笔记" data-cue="' +
-          i +
-          '"><time>' +
-          clock(cueTime(c)) +
-          '</time><span>' +
-          esc(c.text) +
-          '</span></button>',
-      )
-      .join('')
-    list.scrollTop = 0
-    syncCue(true)
-  } catch {
+    renderSentences()
+    await applyStudyMode()
+  } catch (error) {
     if (cueRequest !== request) return
-    cueRequest = null
+    if (request.second) {
+      toast('第二字幕加载失败，已恢复主字幕。' + error)
+      resetCues()
+      return loadCues()
+    }
     cueMessage(
       '无法读取该轨道的文字。可切换文本字幕轨，或加载 SRT 等外挂字幕。',
     )
@@ -224,7 +245,7 @@ function cueTime(c) {
 function updateCueTimes() {
   const list = $('#sentences')
   cues.forEach((c, i) => {
-    list.children[i].firstElementChild.textContent = clock(cueTime(c))
+    list.children[i].querySelector('time').textContent = clock(cueTime(c))
   })
   syncCue(true)
 }
@@ -247,7 +268,8 @@ function syncCue(force = false) {
   highlighted = index
   const active = list.children[index]
   active?.classList.add('playing')
-  if (follow && active) active.scrollIntoView({ block: 'nearest' })
+  if (follow && active && !wordPanel && !window.getSelection()?.toString())
+    active.scrollIntoView({ block: 'nearest' })
 }
 
 function initRail() {
@@ -270,10 +292,6 @@ function initRail() {
       : showPane('queue'),
   )
   bind('#append', async () => openFiles(await invoke('choose_videos'), true))
-  bind('#sentences', (e) => {
-    const b = e.target.closest('[data-cue]')
-    if (b) return ctl('seek', cueTime(cues[b.dataset.cue]))
-  })
   $('#follow').classList.add('chosen')
   bind('#follow', () => {
     follow = !follow

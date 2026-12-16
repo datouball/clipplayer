@@ -58,6 +58,9 @@ async function changed(n) {
   if (dirty) {
     current.rev = n.rev
     current.audio_clip = n.audio_clip
+    current.context_clip = n.context_clip
+    current.audio_start_ms = n.audio_start_ms
+    current.audio_end_ms = n.audio_end_ms
     if (!current.quote && n.quote) {
       current.quote = n.quote
       current.source_method = n.source_method
@@ -86,6 +89,10 @@ function noNotes(el) {
     b.textContent = '查看回收站'
     b.onclick = showTrash
     el.querySelector('.empty').append(b)
+    const health = document.createElement('button')
+    health.textContent = '检查资源与重新关联'
+    health.onclick = () => libraryHealth()
+    el.querySelector('.empty').append(health)
   }
 }
 async function search() {
@@ -132,6 +139,13 @@ async function loadBook(id) {
     options([['', '全部标签'], ...tags], filter.tag) +
     '</select></div></div><div class="notes" id="results"></div></div><div id="editor" class="panel"></div>'
   bind('#rebuild', reindex)
+  $('#rebuild').insertAdjacentHTML(
+    'beforebegin',
+    '<button id="health" title="检查资源与重新关联" aria-label="检查资源与重新关联">' +
+      icon('file-video') +
+      '</button>',
+  )
+  bind('#health', () => libraryHealth())
   bind('#openTrash', showTrash)
   for (const [selector, key] of [
     ['#q', 'text'],
@@ -279,6 +293,16 @@ async function displayNote() {
     '翻译与解析</button></div>' +
     '<label>整句翻译<textarea id="translation" rows="3" placeholder="添加中文意译"></textarea></label><label>重点词与短语<textarea id="vocab" rows="5" placeholder="每行一条，例如 just in time：正好赶上"></textarea></label><section id="shareEditor" class="stack"><div class="row"><h3 class="grow">共看笔记</h3><button id="shareOne" class="secondary"></button></div><textarea id="shared_comment" rows="3" placeholder="写下想和对方讨论的内容"></textarea><small id="shareHint"></small></section></div></div>'
   renderSharing()
+  initNoteTools(n)
+  $('#fav').insertAdjacentHTML(
+    'beforebegin',
+    '<button id="noteLocation" title="更改保存位置" aria-label="更改保存位置">' +
+      icon('folder') +
+      '</button>',
+  )
+  bind('#noteLocation', async () => {
+    if (await flush()) await moveNoteDialog(n)
+  })
   function fav() {
     $('#fav').classList.toggle('chosen', n.favorite)
     $('#fav svg').style.fill = n.favorite ? 'currentColor' : 'none'
@@ -293,7 +317,7 @@ async function displayNote() {
   bind('#make', () => go('studio', n.id))
   bind('#pickTerm', () => pickTerm(n))
   renderTerms(n)
-  bind('#jump', () => open(n.media_path, n.timestamp_ms / 1000, true))
+  bind('#jump', () => jumpToNote(n))
   $('#verified').onchange = (e) => {
     n.verified = e.target.checked
     modify()
@@ -367,6 +391,17 @@ async function displayNote() {
 }
 async function doProcess(op, input) {
   if (busy || !(await flush())) return
+  if (op === 'ai') {
+    if (!current.quote.trim()) {
+      $('#quote').focus()
+      return toast('请先输入原句，或使用本地语音识别')
+    }
+    if (!cfg.config.ai_model.trim() || !cfg.config.ai_url.trim()) {
+      $('#aiHelp').hidden = false
+      $('#aiHelp').scrollIntoView({ block: 'nearest' })
+      return
+    }
+  }
   busy = true
   const n = current,
     quote = n.quote
@@ -392,12 +427,17 @@ async function doProcess(op, input) {
       $('#translation').value = n.translation
       $('#vocab').value = n.vocab
     } else {
-      n.quote =
-        op === 'prev'
-          ? result + ' ' + quote
-          : op === 'next'
-            ? quote + ' ' + result
-            : result
+      if (op === 'prev' || op === 'next') {
+        const merge = (base, extra) =>
+          (op === 'prev' ? [extra, base] : [base, extra])
+            .filter(Boolean)
+            .join(' ')
+        n.quote = merge(quote, result.en || result.zh)
+        if (result.en && result.zh) {
+          n.translation = merge(n.translation, result.zh)
+          $('#translation').value = n.translation
+        }
+      } else n.quote = result
       if (['ocr', 'asr'].includes(op)) n.source_method = op
       n.verified = false
       $('#verified').checked = false

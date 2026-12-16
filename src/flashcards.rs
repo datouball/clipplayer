@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha1::{Digest, Sha1};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{Seek, Write},
     path::{Path, PathBuf},
@@ -21,6 +21,34 @@ pub struct Card {
     after: String,
     meaning: String,
     translation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    created_at: Option<String>,
+}
+
+impl Card {
+    pub fn insert(mut self, n: &mut vault::Note, replace: bool) -> Result<()> {
+        if self.term.trim().is_empty()
+            || format!("{}{}{}", self.before, self.term, self.after) != n.quote
+        {
+            return Err("这条笔记的原句已经修改，请在笔记本中选词制卡".into());
+        }
+        let key = |term: &str| plain(term).to_lowercase().replace('’', "'");
+        if let Some(existing) = n
+            .meta
+            .flashcards
+            .iter_mut()
+            .find(|c| key(&c.term) == key(&self.term))
+        {
+            if replace {
+                self.created_at = existing.created_at.clone();
+                *existing = self;
+            }
+        } else {
+            self.created_at = Some(Local::now().to_rfc3339());
+            n.meta.flashcards.push(self);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -81,6 +109,7 @@ pub async fn export_deck(
     cards: Vec<Entry>,
     format: String,
     frames: bool,
+    audio: Option<String>,
 ) -> Result<PathBuf> {
     if cards.is_empty() || cards.iter().any(|entry| entry.card.term.trim().is_empty()) {
         return Err("请选择有效的闪卡".into());
@@ -99,22 +128,49 @@ pub async fn export_deck(
         let path = output(&root, "Clipplayer.apkg")?;
         let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(err)?;
         package(&mut file, &cards, |id| {
-            if !frames {
-                return Ok(None);
-            }
-            let frame = lock(&db)?.asset(id, &format!("assets/{id}_frame.jpg"))?;
-            match fs::read(frame) {
-                Ok(bytes) if bytes.starts_with(b"\xff\xd8\xff") => Ok(Some(bytes)),
-                Ok(_) => Ok(None),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                Err(e) => Err(err(e)),
-            }
+            let v = lock(&db)?;
+            let n = v.read(id)?;
+            let load = |rel: &str| -> Result<Option<Vec<u8>>> {
+                if rel.is_empty() {
+                    return Ok(None);
+                }
+                match fs::read(v.asset(id, rel)?) {
+                    Ok(bytes) if !bytes.is_empty() => Ok(Some(bytes)),
+                    Ok(_) => Ok(None),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(err(e)),
+                }
+            };
+            let m = &n.meta;
+            let frame = if frames {
+                load(&m.frame_image)?.filter(|b| b.starts_with(b"\xff\xd8\xff"))
+            } else {
+                None
+            };
+            let sound = recording(m, audio.as_deref(), load)?;
+            Ok((frame, sound))
         })?;
         file.persist_noclobber(&path).map_err(err)?;
         Ok(path)
     })
     .await
     .map_err(err)?
+}
+
+fn recording(
+    m: &vault::Meta,
+    selection: Option<&str>,
+    load: impl Fn(&str) -> Result<Option<Vec<u8>>>,
+) -> Result<Option<Vec<u8>>> {
+    let (first, fallback) = match selection {
+        Some("none") => return Ok(None),
+        Some("context") => (&m.context_clip, &m.audio_clip),
+        _ => (&m.audio_clip, &m.context_clip),
+    };
+    match load(first)? {
+        None => load(fallback),
+        data => Ok(data),
+    }
 }
 
 fn plain(text: &str) -> String {
@@ -239,29 +295,40 @@ fn collection(
     Ok(db)
 }
 
-// Stream the stills to disk, writing one per source note even if it has many terms.
+type MediaPair = (Option<Vec<u8>>, Option<Vec<u8>>);
+// Preserve the original six fields and stable note model for existing Anki
+// users. The last field is the back-side media block, with optional sound.
 fn package(
     writer: impl Write + Seek,
     entries: &[Entry],
-    mut load: impl FnMut(&str) -> Result<Option<Vec<u8>>>,
+    mut load: impl FnMut(&str) -> Result<MediaPair>,
 ) -> Result<()> {
     let mut zip = ZipWriter::new(writer);
     let options = SimpleFileOptions::default();
     let mut frames = HashMap::new();
     let mut media = HashMap::new();
+    let mut stored = HashSet::new();
     for entry in entries {
         let id = entry.id.as_str();
         if frames.contains_key(id) {
             continue;
         }
         let mut tag = String::new();
-        if let Some(bytes) = load(id)? {
+        let (frame, sound) = load(id)?;
+        for (ext, content) in [("jpg", frame), ("mp3", sound)] {
+            let Some(bytes) = content else { continue };
             let index = media.len().to_string();
-            let name = format!("clipplayer_{}.jpg", &blake3::hash(&bytes).to_hex()[..24]);
-            tag = format!(r#"<img src="{name}" style="max-width:100%;width:520px">"#);
-            zip.start_file(&index, options).map_err(err)?;
-            zip.write_all(&bytes).map_err(err)?;
-            media.insert(index, name);
+            let name = format!("clipplayer_{}.{ext}", &blake3::hash(&bytes).to_hex()[..24]);
+            if ext == "mp3" {
+                tag += &format!("<div>[sound:{name}]</div>");
+            } else {
+                tag += &format!(r#"<img src="{name}" style="max-width:100%;width:520px">"#);
+            }
+            if stored.insert(name.clone()) {
+                zip.start_file(&index, options).map_err(err)?;
+                zip.write_all(&bytes).map_err(err)?;
+                media.insert(index, name);
+            }
         }
         frames.insert(id, tag);
     }
@@ -286,6 +353,7 @@ mod tests {
                 id: id.into(),
                 source: format!("Show {id} · 00:00:12"),
                 card: Card {
+                    created_at: None,
                     term: "just in time".into(),
                     meaning: "刚好赶上".into(),
                     before: "We <made> it ".into(),
@@ -297,21 +365,68 @@ mod tests {
     }
 
     #[test]
+    fn missing_recording_uses_existing_alternative_unless_silent() {
+        let m = vault::Meta {
+            audio_clip: "line.mp3".into(),
+            context_clip: "context.mp3".into(),
+            ..Default::default()
+        };
+        for (mode, missing) in [("sentence", "line.mp3"), ("context", "context.mp3")] {
+            let data = recording(&m, Some(mode), |file| {
+                Ok((file != missing).then(|| vec![1, 2, 3]))
+            })
+            .unwrap();
+            assert_eq!(data, Some(vec![1, 2, 3]));
+        }
+        assert!(recording(&m, Some("none"), |_| panic!(
+            "silent export must not read media"
+        ))
+        .unwrap()
+        .is_none());
+    }
+
+    #[test]
+    fn duplicate_notes_share_identical_anki_media() {
+        let mut bytes = Vec::new();
+        package(Cursor::new(&mut bytes), &entries(), |_| {
+            Ok((Some(vec![255, 216, 255]), Some(vec![73, 68, 51])))
+        })
+        .unwrap();
+        let archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        assert_eq!(archive.len(), 4);
+    }
+
+    #[test]
     fn one_frame_for_multiple_terms() {
         let mut cards = entries();
         cards[1].id = cards[0].id.clone();
         cards[1].card.term = "time".into();
         let mut bytes = Vec::new();
         package(Cursor::new(&mut bytes), &cards, |_| {
-            Ok(Some(vec![255, 216, 255]))
+            Ok((Some(vec![255, 216, 255]), Some(vec![73, 68, 51])))
         })
         .unwrap();
         let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
-        assert_eq!(archive.len(), 3);
+        assert_eq!(archive.len(), 4);
         let media: HashMap<String, String> =
             serde_json::from_reader(archive.by_name("media").unwrap()).unwrap();
-        assert_eq!(media.len(), 1);
+        assert_eq!(media.len(), 2);
         assert!(media["0"].ends_with(".jpg"));
+        assert!(media["1"].ends_with(".mp3"));
+        let mut database = vec![];
+        std::io::Read::read_to_end(
+            &mut archive.by_name("collection.anki2").unwrap(),
+            &mut database,
+        )
+        .unwrap();
+        let tag = format!("[sound:{}]", media["1"]);
+        assert_eq!(
+            database
+                .windows(tag.len())
+                .filter(|s| *s == tag.as_bytes())
+                .count(),
+            2
+        );
     }
 
     #[test]
@@ -345,7 +460,7 @@ mod tests {
         assert_eq!(rows[0].0, updated[0].0);
         assert_ne!(rows[0].1, updated[0].1);
         let mut bytes = Vec::new();
-        package(Cursor::new(&mut bytes), &cards, |_| Ok(None)).unwrap();
+        package(Cursor::new(&mut bytes), &cards, |_| Ok((None, None))).unwrap();
         let mut archive = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
         assert_eq!(archive.len(), 2);
         assert!(archive.by_name("collection.anki2").unwrap().size() > 0);

@@ -57,6 +57,8 @@ def connect(playwright, port, app):
 
 def select_menu(page, app, hwnd, selector, *labels, button="right"):
     """Read native menu captions and navigate the test window by keyboard."""
+    page.evaluate("invoke('pin_window',{on:true})")
+    page.wait_for_timeout(200)
     def press(key):
         user.PostMessageW(hwnd, 0x100, key, 1)
         user.PostMessageW(hwnd, 0x101, key, 0xC0000001)
@@ -103,8 +105,31 @@ def drag(page, selector, dx, dy):
 
 
 def check_fullscreen(page, hwnd, app=None):
+    # Applying settings can reset the test window's topmost state.
+    page.evaluate("invoke('pin_window',{on:true})")
+    page.wait_for_function("()=>view==='player' && p.loaded && !full && !dragging")
+    page.wait_for_timeout(200)
     page.click("[data-act=full]")
-    page.wait_for_function("()=>full && document.body.classList.contains('deckHidden')")
+    page.wait_for_function("()=>full && document.body.classList.contains('full')")
+    assert page.evaluate("cfg.config.prefs.hideDeck")
+    hidden = "document.body.classList.contains('deckHidden')"
+    page.wait_for_function(f"()=>{hidden}")
+    if app:
+        # Start from a confirmed hidden state. Keep sending the same
+        # WM_MOUSEMOVE until the controls hide again, including on busy PCs.
+        stationary = (161 << 16) + 250
+        user.PostMessageW(hwnd, 0x200, 0, (161 << 16) + 220)
+        page.wait_for_timeout(100)
+        user.PostMessageW(hwnd, 0x200, 0, stationary)
+        page.wait_for_function(f"()=>!{hidden}")
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            assert user.PostMessageW(hwnd, 0x200, 0, stationary)
+            page.wait_for_timeout(100)
+            if page.evaluate(hidden):
+                break
+        else:
+            raise AssertionError("Stationary mouse messages prevented fullscreen controls from hiding")
     page.wait_for_timeout(400)
     host = user.FindWindowExW(hwnd, 0, "Static", None)
     assert host and user.IsWindowVisible(host)
@@ -131,6 +156,10 @@ def check_fullscreen(page, hwnd, app=None):
         [(x, y) for y in range(h)] for x in (0, w - 1)
     ]:
         assert sum(min(image.getpixel(xy)[:3]) > 230 for xy in edge) < len(edge) * 0.01
+    # Move between two points even if a previous renderer left the cursor
+    # at the same destination. Allow for the native 50 ms motion throttle.
+    user.PostMessageW(hwnd, 0x200, 0, (161 << 16) + 270)
+    page.wait_for_timeout(100)
     user.PostMessageW(hwnd, 0x200, 0, (161 << 16) + 298)
     page.wait_for_function("()=>!document.body.classList.contains('deckHidden')")
     if app:
@@ -333,6 +362,15 @@ def exercise(page, app, hwnd, root, directshow):
     click("#okSettings")
     wait("()=>view==='player' && p.pause")
     assert page.inner_text("[data-act=mark] kbd") == "Ctrl+Shift+B"
+    # The fullscreen playback check may have reached the already-saved
+    # second cue. Verify deduplication, then mark a distinct cue for the
+    # template test regardless of renderer speed.
+    js("ctl('seek',6.5)")
+    wait("()=>p.pause && Math.abs(p.time-6.5)<0.15")
+    page.keyboard.press("Control+Shift+b")
+    wait("()=>clips.length===1 && capture?.duplicate && !preparingMark")
+    js("ctl('seek',12.5)")
+    wait("()=>p.pause && Math.abs(p.time-12.5)<0.15")
     page.keyboard.press("Control+Shift+b")
     wait("()=>clips.length===2 && !!clips[0].audio_clip")
     assert js("clips[0].card_options.templateId===cfg.templates[0].id")

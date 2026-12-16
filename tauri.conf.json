@@ -1,6 +1,6 @@
 {
   "productName": "Clipplayer",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "identifier": "studio.clipplayer.desktop",
   "build": { "frontendDist": "ui" },
   "app": {

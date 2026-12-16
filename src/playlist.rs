@@ -31,7 +31,7 @@ fn duration(log: &str) -> Option<f64> {
     (seconds.is_finite() && seconds > 0.).then_some(seconds)
 }
 
-fn preview(path: &Path, cover: bool) -> Result<Value> {
+pub(crate) fn preview(path: &Path, cover: bool) -> Result<Value> {
     if !path.is_absolute() || !path.is_file() {
         return Err("找不到影片文件".into());
     }

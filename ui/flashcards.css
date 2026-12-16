@@ -82,6 +82,13 @@
 }
 #flashFormat {
   flex: 1;
+  min-width: 132px;
+}
+.flashExport .row {
+  flex-wrap: wrap;
+}
+#ankiAudio {
+  width: auto;
 }
 #flashList.hideMeanings small:first-of-type {
   display: none;

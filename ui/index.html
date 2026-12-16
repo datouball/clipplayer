@@ -3,13 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Clipplayer</title>
+    <title>Clipplayer｜把你看过的美剧，变成自己的英语学习素材库。</title>
     <link href="style.css" rel="stylesheet" />
     <link href="flashcards.css" rel="stylesheet" />
     <link href="room.css" rel="stylesheet" />
     <link href="player.css" rel="stylesheet" />
     <link href="settings.css" rel="stylesheet" />
     <link href="studio.css" rel="stylesheet" />
+    <link href="learning.css" rel="stylesheet" />
   </head>
   <body>
     <nav id="sidebar" aria-label="主导航">
@@ -33,8 +34,11 @@
         <button data-go="book" title="笔记本">
           <i data-i="book-open"></i><span>笔记本</span>
         </button>
-        <button data-go="flashcards" title="闪卡">
-          <i data-i="library"></i><span>闪卡</span>
+        <button data-go="flashcards" title="闪卡与生词本">
+          <i data-i="library"></i><span>闪卡与生词本</span>
+        </button>
+        <button data-go="reports" title="学习报告">
+          <i data-i="audio-lines"></i><span>学习报告</span>
         </button>
         <button data-go="studio" title="卡片工作室">
           <i data-i="layers"></i><span>卡片工作室</span>
@@ -68,8 +72,8 @@
         <div id="stage">
           <div id="welcome">
             <div class="hero">
-              <h1>从一句台词开始</h1>
-              <p>拖入本地视频，边看边收藏喜欢的台词</p>
+              <h1>Clipplayer｜把你看过的美剧，变成自己的英语学习素材库。</h1>
+              <p>一键收藏台词、剧照和原声，在真实语境中积累英语。</p>
               <div class="row">
                 <button class="primary" data-act="open">
                   <i data-i="folder-open"></i>打开视频</button
@@ -81,6 +85,7 @@
           </div>
           <div id="loading" hidden>正在打开视频…</div>
         </div>
+        <section id="captureBar" aria-live="polite" hidden></section>
         <div class="deck">
           <div id="timeline">
             <input
@@ -117,7 +122,9 @@
             <button data-act="tracks" title="音轨与字幕">
               <i data-i="captions"></i>
             </button>
-            <button data-act="mark" aria-label="创建笔记"><kbd>B</kbd></button>
+            <button data-act="mark" aria-label="收藏台词">
+              <i data-i="plus"></i><span>收藏台词</span><kbd>B</kbd>
+            </button>
             <div class="row volume">
               <button data-act="mute" aria-label="静音">
                 <i data-i="volume-2"></i>
@@ -150,7 +157,7 @@
         ></div>
         <aside id="rail">
           <div class="railhead row">
-            <button data-pane="cues">字幕轨</button>
+            <button data-pane="cues">字幕学习</button>
             <button data-pane="queue">播放列表</button>
             <button data-pane="notes" id="notesTab">
               笔记<span id="count">0</span>
@@ -159,7 +166,27 @@
             <button data-pane="chat" id="chatTab">聊天<b hidden></b></button>
           </div>
           <section id="cuePanel" class="sidepage" hidden>
+            <div class="studyTools row">
+              <select
+                id="studyMode"
+                class="grow"
+                aria-label="字幕显示模式"
+              ></select>
+              <button id="pairSub" title="加载第二份字幕并按时间对齐">
+                <i data-i="plus"></i>双轨
+              </button>
+              <button
+                id="studySettings"
+                title="双语显示与查词设置"
+                aria-label="双语显示与查词设置"
+              >
+                <i data-i="sliders-horizontal"></i>
+              </button>
+            </div>
+            <div id="pairedTrack" class="row" hidden></div>
             <div id="sentences" class="scroll"></div>
+            <div id="definitionTip" hidden></div>
+            <section id="lookup" hidden></section>
             <div class="row sidefoot">
               <button data-act="tracks" title="音轨与字幕">
                 <i data-i="captions"></i>选轨
@@ -297,6 +324,7 @@
     </main>
     <main id="book" hidden></main>
     <main id="flashcards" hidden></main>
+    <main id="reports" hidden></main>
     <main id="studio" hidden></main>
     <main id="settings" hidden></main>
     <button id="stopRecording">正在采集 · 点击停止</button>
@@ -313,6 +341,10 @@
     <script src="settings-pages.js"></script>
     <script src="settings.js"></script>
     <script src="flashcards.js"></script>
+    <script src="study.js"></script>
+    <script src="capture.js"></script>
+    <script src="reports.js"></script>
+    <script src="locations.js"></script>
     <script src="notes.js"></script>
   </body>
 </html>

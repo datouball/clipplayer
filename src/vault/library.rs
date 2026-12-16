@@ -33,12 +33,8 @@ impl Vault {
 
     fn deleted(&self) -> Result<Vec<(PathBuf, Note)>> {
         let mut found = Vec::new();
-        for d in fs::read_dir(self.root.join("shows")).map_err(err)? {
-            let d = d.map_err(err)?;
-            if !d.file_type().map_err(err)?.is_dir() {
-                continue;
-            }
-            let dir = d.path().join(".trash");
+        for d in self.note_dirs()? {
+            let dir = d.join(".trash");
             if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
                 continue;
             }
@@ -108,6 +104,7 @@ impl Vault {
             for rel in [
                 &n.meta.frame_image,
                 &n.meta.audio_clip,
+                &n.meta.context_clip,
                 &format!("assets/{id}_card.png"),
             ] {
                 if rel.is_empty() {

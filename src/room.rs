@@ -3,6 +3,7 @@ mod playback;
 #[cfg(test)]
 mod tests;
 mod wire;
+pub(crate) use wire::fingerprint;
 
 use crate::{err, lock, vault::Note, App, Result, Shared};
 use notes::{Change, Link};
@@ -321,7 +322,7 @@ fn receive(app: &AppHandle, id: u64, msg: Message, delay: f64) -> Result<()> {
                     cfg.auto_asr = false;
                     let handle = app.clone();
                     tauri::async_runtime::spawn_blocking(move || {
-                        crate::prepare(handle, db, n, cfg, false)
+                        crate::capture::prepare(handle, db, n, cfg)
                     });
                 }
             }

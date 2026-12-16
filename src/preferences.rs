@@ -8,6 +8,13 @@ pub static DEFAULTS: LazyLock<Config> =
 type Options = BTreeMap<String, String>;
 impl Config {
     pub fn complete(&mut self) {
+        if self
+            .prefs
+            .get("logoText")
+            .is_some_and(|s| s == "从一句台词开始")
+        {
+            self.prefs.remove("logoText");
+        }
         // Pre-0.6 installations shipped a disabled and unreliable fullscreen timer.
         if !self.prefs.contains_key("fullscreenVersion") {
             self.prefs.insert("hideDeck".into(), json!(true));

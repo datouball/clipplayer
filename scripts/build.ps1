@@ -28,6 +28,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Cargo build failed" }
     Copy-Item -LiteralPath 'target\release\clipplayer.exe','.tools\mpv\libmpv-2.dll','sample\Dusk.mkv','README.md','README.en.md','DESIGN.md' -Destination $out -Force
     Copy-Item -LiteralPath 'docs' -Destination $out -Recurse -Force
+    New-Item -ItemType Directory -Path "$out\sample" -Force | Out-Null
+    Copy-Item -LiteralPath 'sample\Dusk.zh.srt' -Destination "$out\sample" -Force
     Copy-Item -LiteralPath $ff -Destination "$out\ffmpeg.exe" -Force
     Copy-Item -LiteralPath 'ui\LUCIDE-LICENSE.txt' -Destination "$out\notices" -Force
     Copy-Item -Path 'notices\*' -Destination "$out\notices" -Force

@@ -94,7 +94,7 @@ function previewSettings(c) {
     b.setAttribute('aria-checked', +b.dataset.align === a.alignment)
   $('#logoPreview').className = 'prefPreview ' + a.logo
   $('#logoPreview').textContent =
-    a.logo === 'minimal' ? '打开视频' : a.logoText || '从一句台词开始'
+    a.logo === 'minimal' ? '打开视频' : a.logoText || document.title
 }
 async function settings() {
   const engine = await invoke('engine_info').catch(() => ({
@@ -271,6 +271,8 @@ async function settings() {
       field('directVobSub').disabled = !ds || !engine.system.vobsub
     }
     field('aspect_ratio').disabled = c.template.startsWith('card-')
+    $('#customNotes').hidden = c.prefs.noteLocation !== 'custom'
+    field('noteFolder').required = c.prefs.noteLocation === 'custom'
     $('#localOpts').hidden = c.asr_mode !== 'local'
     $('#cloudOpts').hidden = c.asr_mode === 'local'
     field('screenshot-jpeg-quality').disabled =
@@ -389,12 +391,14 @@ async function settings() {
     }
     applying = root.inert = true
     const switched = changePath()
+    const aModeBefore = cfg.config.prefs.studyMode
     try {
       const { local, ...config } = c
       await widthWrite
       const changed = JSON.stringify(config) !== JSON.stringify(cfg.config)
       if (switched) {
         try {
+          await flushStudy()
           await invoke('switch_vault', {
             path: vaultPath.value.trim(),
             config: changed ? config : null,
@@ -405,6 +409,7 @@ async function settings() {
           return false
         }
         cfg = await invoke('info')
+        if (p.loaded) await associateVideo(p.path)
         current = null
         all = clips = []
         filter = { text: '', path: '', tag: '', filter: '' }
@@ -417,6 +422,9 @@ async function settings() {
       localStorage.setItem('advance', local.advance ? 'on' : 'off')
       setLight(local.scheme === 'day', local.palette)
       await applyInterface()
+      if (switched || cfg.config.prefs.studyMode !== aModeBefore)
+        studyMode = cfg.config.prefs.studyMode
+      await applyStudyMode()
       titles()
       if (switched) {
         await refreshRail()
@@ -484,6 +492,8 @@ async function settings() {
   bind('#clearShader', () => update('shader', ''))
   bind('#modelFile', () => pick('model', 'whisper_model'))
   bind('#openRoot', () => invoke('folder'))
+  bind('#pickNotes', () => pick('vault', 'noteFolder'))
+  bind('#checkFiles', () => libraryHealth())
   bind('#reindex', reindex)
   bind('#deletedNotes', showTrash)
   bind('#changeRoot', async () => {
@@ -580,7 +590,13 @@ async function applyInterface() {
   setRailSize(a.railWidth)
   $('#player').style.setProperty('--cueSize', a.cueSize + 'px')
   $('#welcome').className = a.logo
-  $('.hero h1').textContent = a.logoText || '从一句台词开始'
+  const title = a.logoText || cfg.defaults.prefs.logoText
+  const heading = $('.hero h1')
+  heading.textContent = title
+  if (title === cfg.defaults.prefs.logoText) {
+    const [first, second] = title.split('，')
+    heading.replaceChildren(first + '，', document.createElement('br'), second)
+  }
   revealDeck()
   await invoke('pin_window', { on: a.onTop })
 }

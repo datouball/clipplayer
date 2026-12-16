@@ -166,7 +166,20 @@ impl Live {
                     .saturating_add_signed((-player.num("sub-delay") * 1000.).round() as i64),
             );
             n.meta.timestamp_display = crate::vault::time(change.ms);
+            // The local viewer may be at a different line than the sender.
+            n.meta.sentence_start_ms = None;
+            n.meta.sentence_end_ms = None;
+            n.meta.subtitle_raw.clear();
+            if let Some(line) =
+                crate::subtitles::matching(&player.study.lines, n.meta.subtitle_ms.unwrap())
+            {
+                n.apply_line(line, false)?;
+                n.meta.timestamp_ms = change.ms;
+                n.meta.timestamp_display = crate::vault::time(change.ms);
+            }
             n.meta.frame_ms = Some(change.ms);
+            drop(player);
+            n.meta.identify();
             (n, true, false)
         };
         change.content.clone().apply(&mut n)?;
